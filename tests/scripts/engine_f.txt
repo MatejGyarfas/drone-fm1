@@ -1,0 +1,24 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine F (NTRON): PRESETS to F, OCT -2, one note, a chord, SHAPE, CUTOFF, RESO, the pages, DRIVE
+100 enc 6 5
+200 btn 0
+250 btn 0
+500 keys 0x80
+3000 shot
+5000 keys 0x4480
+9000 enc 2 8
+11000 enc 4 8
+13000 enc 5 8
+15000 btn 4
+15200 enc 3 6
+15300 enc 4 10
+15500 shot
+17000 btn 4
+17200 btn 6
+17300 enc 2 2
+17500 shot
+17700 btn 6
+18000 enc 1 10
+20000 keys 0
+26000 end

@@ -1,0 +1,26 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine B, the layers (PRESETS = enc 6): a note held in A goes on in B; then each layer alone; then back to A
+200 keys 0x80
+3000 enc 6 1
+5000 shot
+# SUB alone (BED, AIR, METAL to 0; SUB is always there)
+6000 enc 3 -16
+6050 enc 4 -32
+6100 enc 5 -16
+# BED alone
+10050 enc 3 12
+14000 enc 3 -16
+# AIR alone
+14050 enc 4 32
+18000 enc 4 -32
+# METAL alone, 20 s of it
+18050 enc 5 16
+38000 shot
+38500 btn 6
+38700 shot
+38800 btn 6
+39000 enc 6 -1
+41000 shot
+41500 keys 0
+43000 end

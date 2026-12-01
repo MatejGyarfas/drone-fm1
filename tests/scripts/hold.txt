@@ -1,0 +1,29 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# HOLD (ARP = btn 10): keys switch notes on and off; HOLD off or ARP held = the drone ends
+200 btn 10
+500 keys 1
+600 keys 0
+800 keys 0x80
+900 keys 0
+1100 keys 0x1000
+1200 keys 0
+# three notes still sound, no key down
+2500 shot
+# the first key again: that note ends
+2700 keys 1
+2800 keys 0
+3500 shot
+# HOLD off: the drone ends
+3700 btn 10
+4500 shot
+# a normal note, then HOLD on again and ARP held: silence, HOLD stays on
+4700 keys 0x10
+5000 keys 0
+5200 btn 10
+5400 keys 1
+5500 keys 0
+6000 btndown 10
+7000 btnup 10
+7600 shot
+7800 end

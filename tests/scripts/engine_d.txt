@@ -1,0 +1,22 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine D, the choir (PRESETS = enc 6, three clicks): a note held in A goes on in D; VOWEL, CHOIR, SWELL, MOVE;
+# the VOICES page (ENV = btn 4): HARMONY, GHOST
+200 keys 0x80
+2000 enc 6 3
+6000 shot
+7000 enc 2 12
+7100 enc 4 10
+12000 shot
+13000 btn 4
+13100 enc 2 12
+13200 enc 3 10
+13400 shot
+19000 btn 4
+19100 btn 6
+19200 enc 2 -4
+19400 shot
+19500 btn 6
+20000 keys 0
+23000 enc 6 -3
+24000 end

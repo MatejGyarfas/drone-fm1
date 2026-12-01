@@ -1,0 +1,13 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# FREEZE (FX = btn 2) keeps the tail; a note played over it still has its space. Starts at SPACE 12 (30 s), SIZE 8
+300 keys 0x81
+3000 keys 0
+3100 btn 2
+# frozen: 3.1 .. 8 s. Then a short high note over it, let go at 8.5 s: its own tail must be there after
+8000 keys 0x1000000
+8500 keys 0
+12000 shot
+# FREEZE off at 14 s: the frozen tail fades
+14000 btn 2
+30000 end

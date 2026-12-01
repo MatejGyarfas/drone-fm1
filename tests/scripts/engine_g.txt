@@ -1,0 +1,21 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine G (OBJECT): every body, every way of exciting it
+200 enc 6 6
+400 shot
+500 keys 0x80
+2500 enc 2 1
+3500 enc 3 8
+4500 enc 2 1
+5500 enc 3 8
+6500 enc 2 1
+7500 enc 3 -16
+8500 enc 2 1
+9500 enc 3 4
+10000 shot
+10500 keys 0x4480
+12000 keys 0
+12200 btn 6
+12400 enc 2 4
+12600 shot
+14000 end

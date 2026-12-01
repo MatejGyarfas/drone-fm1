@@ -1,0 +1,9 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine D two octaves down (C2), as it is mostly played
+100 btn 0
+150 btn 0
+200 keys 0x80
+2000 enc 6 3
+6000 shot
+18000 end

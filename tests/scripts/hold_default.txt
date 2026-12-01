@@ -1,0 +1,11 @@
+# HOLD is on when it wakes: a key tapped goes on sounding; the same key again ends it; ARP: keys play only while down
+300 keys 0x80
+500 keys 0
+3000 shot
+3200 keys 0x80
+3400 keys 0
+6000 btn 10
+6300 keys 0x80
+7000 keys 0
+8000 shot
+9000 end

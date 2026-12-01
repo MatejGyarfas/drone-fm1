@@ -1,0 +1,21 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# SELECT (enc 0) SPACE, ALGORITHM (enc 1) DARK, FX (btn 2) FREEZE. Starts at SPACE 12 (30 s), SIZE 8, DARK off
+# a saw, short release: the tail after the key
+300 keys 0x80
+1300 keys 0
+1400 shot
+# 6 s of tail, then FREEZE at 7.5 s: the level stays
+7500 btn 2
+7600 shot
+14000 btn 2
+# SPACE off: dry
+14100 enc 0 -30
+15000 keys 0x80
+15800 keys 0
+# DARK far in: the saw goes dull
+16500 enc 1 12
+17000 keys 0x80
+17800 keys 0
+17900 shot
+18500 end

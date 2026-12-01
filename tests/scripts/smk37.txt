@@ -1,3 +1,5 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
 # SMK-37: velocity on the keys, a pad, an outer key, the pitch wheel bent up and back
 200 vel 40
 300 keys 0x80

@@ -1,0 +1,11 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# HOLD switched on while keys are down: their notes stay when the keys are let go; the same key again ends its note
+300 keys 0x81
+1500 btn 10
+2000 keys 0
+5000 shot
+5500 keys 1
+5600 keys 0
+8000 btn 10
+10000 end

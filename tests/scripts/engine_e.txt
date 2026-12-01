@@ -1,0 +1,26 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine E (LYRA): PRESETS to E, OCT -1, sensors one by one then all, FM, TIME, pages
+100 enc 6 4
+200 btn 0
+500 keys 0x01
+3000 keys 0x05
+3500 shot
+6000 keys 0x55
+9000 keys 0x5ad5
+10000 enc 3 8
+13000 enc 5 4
+14000 enc 4 -6
+15000 btn 4
+15200 shot
+15500 btn 4
+15600 btn 5
+15700 enc 2 3
+15800 enc 3 2
+16000 shot
+16500 btn 5
+17000 btn 6
+17200 shot
+17500 btn 6
+18000 keys 0
+26000 end

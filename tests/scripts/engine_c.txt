@@ -1,0 +1,19 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine C, resonating metal (PRESETS = enc 6, two clicks): a note held in A goes on in C; MODEL, RING, DUST, BRIGHT
+200 keys 0x80
+2000 enc 6 2
+6000 shot
+# strikes only, a long ring
+7000 enc 4 12
+7100 enc 3 10
+14000 shot
+# a bell, bright
+15000 enc 2 5
+15100 enc 5 8
+21000 btn 6
+21200 shot
+21300 btn 6
+22000 keys 0
+26000 enc 6 -2
+27000 end

@@ -1,0 +1,20 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine A, the swarm: KNOB 1 (enc 2) SPREAD, KNOB 2 (enc 3) WARP, KNOB 3 (enc 4) COLOR, KNOB 4 (enc 5) HORN (DRIFT: K4 on the MORE page)
+# starts at SPREAD 5 (0.5 Hz), WARP 0, COLOR 8, HORN 0
+200 keys 0x80
+3000 shot
+# a chord of one key: MINOR
+4000 enc 2 8
+7000 shot
+# dirt
+8000 enc 3 10
+11000 enc 4 8
+13000 shot
+# the MORE page: SIZE, ATTACK, RELEASE
+14000 btn 6
+14200 enc 0 4
+14500 shot
+14600 btn 6
+15000 keys 0
+18000 end

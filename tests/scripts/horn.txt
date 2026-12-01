@@ -1,0 +1,24 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# HORN (KNOB 4, enc 5): a low C, dry and plain, at HORN 0, 8, 16; then a slow swell at 16
+100 btn 0
+150 btn 0
+200 enc 4 -8
+220 enc 2 -5
+250 enc 0 -12
+260 btn 6
+270 enc 3 -6
+280 btn 6
+300 keys 0x80
+3900 shot
+4000 enc 5 8
+8000 enc 5 8
+11900 shot
+12000 keys 0
+14000 btn 6
+14100 enc 0 3
+14200 shot
+14300 btn 6
+14500 keys 0x80
+20000 keys 0
+22000 end

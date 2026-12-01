@@ -1,3 +1,5 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
 # 0.6's basics: the GLOBAL page (GLO = 7 on the FM-1), the click, PLAY on our own tempo, a MIDI clock taking over
 # (SYNC AUTO), pitch bend, the sustain pedal, CC 7, all notes off
 500 btn 7

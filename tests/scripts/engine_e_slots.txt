@@ -1,0 +1,27 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine E: the tunings' memories. SAVE tapped: the next; SAVE and a white key: stored there
+100 enc 6 4
+300 btn 5
+500 shot
+700 btn 9
+900 shot
+1000 keys 0x01
+1100 enc 2 2
+1200 enc 3 3
+1500 shot
+1600 keys 0
+2000 btndown 9
+2100 keys 0x40
+2300 keys 0
+2400 btnup 9
+2600 shot
+2800 btn 9
+3000 btn 9
+3200 btn 9
+3400 btn 9
+3600 btn 9
+3800 shot
+4000 keys 0x01
+7000 keys 0
+9000 end
