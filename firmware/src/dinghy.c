@@ -1709,22 +1709,29 @@ static void cv_dial(int32_t cx, int32_t cy, uint32_t deg, uint16_t c)
         }
 }
 
-#define G_OMX 7
-#define G_OMT 3
-#define G_OMB 26
+#define PG_A (g_page == 2u || g_page == 3u || g_page == 5u)   /* the second pages (MORE, ENV, LFO): four rows of bars, not dials */
 static void draw_bar(void)                      /* the top: the engine, what it is set to, HOLD, the octave */
 {
     char s[24], *p;
-    cv_begin(240, 52, C_BLACK);
+    const int32_t pa = PG_A;                    /* a second page: the name small, a rule under the two lines (the rows below need the room) */
+    cv_begin(240, pa ? 44 : 52, C_BLACK);
     const char *nm = ENG_NAME[set.eng % NENG] + 2, *pg = g_page == 2u ? "MORE" : g_page == 5u ? "OSC" : g_page == 4u ? "TUNE" : g_page == 3u ? (set.eng == 5u ? "FILTER" : set.eng == 4u ? "DELAY" : "VOICES") : "";
     int32_t sx, sy, xe;
+    char nb[12];
+    { uint32_t j; for (j = 0; nm[j] && j < 11u; j++) nb[j] = nm[j] == 'O' ? '`' : nm[j] == 'Y' && set.eng == 4u ? '^' : nm[j]; nb[j] = 0; }   /* every O in an engine's name is the round omega, LYR's Y has its dots: glyphs of their own (tools/gen_font.py) */
     /* a red stripe, the name large beside it */
+    if (pa) {
+        cv_rect(12, 7, 6, 10, C_ACC);
+        xe = cv_text(24, 4, &FONT_S, nb, C_TXT);
+        cv_text(xe + 8, 4, &FONT_S, pg, C_ACC);
+        cv_rect(12, 42, 216, 1, C_TRK);
+    }
+    else {
     cv_rect(12, 6, 4, 40, C_ACC);
-    xe = cv_text(24, 2, &FONT_L, nm, C_TXT);
-    if (set.eng == 4u) { cv_rect(24 + 16 + 4, 1, 3, 2, C_TXT); cv_rect(24 + 16 + 10, 1, 3, 2, C_TXT); }
-    { uint32_t j; for (j = 0; nm[j]; j++) if (nm[j] == 'O') { cv_rect(24 + 16 * (int32_t)j + G_OMX, G_OMT, 2, 3, C_TXT); cv_rect(24 + 16 * (int32_t)j + G_OMX, G_OMB, 2, 3, C_TXT); } }   /* every O in an engine's name is the round omega: a tick over it, a tick under */
+    xe = cv_text(24, 2, &FONT_L, nb, C_TXT);
     cv_text(xe + 8, 9, &FONT_S, pg, C_ACC);
-    sx = 24; sy = 34;
+    }
+    sx = 24; sy = pa ? 22 : 34;
     if (set.eng == 4u) {                        /* the voice touched last: where it is tuned, in semitones over C */
         char *q = put(s, "T");
         uint32_t j, mod = 0;
@@ -1757,8 +1764,8 @@ static void draw_bar(void)                      /* the top: the engine, what it 
     *p++ = g_oct < 0 ? '-' : '+';               /* with HOLD on, HOLD stands where OCT did, and the figure alone says it */
     *p++ = (char)('0' + (g_oct < 0 ? -g_oct : g_oct));
     *p = 0;
-    cv_text_at(128, 9, 100, &FONT_S, s, C_OFF, 2);
-    if (g_hold) cv_text_at(96, 9, 108, &FONT_S, "HOLD", C_ACC, 2);
+    cv_text_at(128, pa ? 4 : 9, 100, &FONT_S, s, C_OFF, 2);
+    if (g_hold) cv_text_at(96, pa ? 4 : 9, 124 - text_w(&FONT_S, s), &FONT_S, "HOLD", C_ACC, 2);   /* (left of the figure, a space between) */
     cv_blit(0, 0);
 }
 
@@ -1803,6 +1810,23 @@ static void draw_dials(void)                    /* KNOB 1..4, as they sit over t
     else if (set.eng == 2u) { val[0] = set.cmodel; max[0] = NMODEL - 1u; val[1] = set.cring; max[1] = 32; val[2] = set.cdust; max[2] = 16; val[3] = set.cbright; max[3] = 16; }
     else if (set.eng == 1u) { val[0] = set.btone; max[0] = 32; val[1] = set.bbed; max[1] = 16; val[2] = set.bair; max[2] = 32; val[3] = set.bmetal; max[3] = 16; }
     else { val[0] = set.spread; max[0] = NSPREAD - 1u; val[1] = set.warp; max[1] = NWARP - 1u; val[2] = set.color; max[2] = NCOLOR - 1u; val[3] = set.horn; max[3] = 16; }
+    if (PG_A) {                                 /* a second page: a row a knob: its name, a bar, the value */
+        for (k = 0; k < 4u; k++) {
+            int32_t w = (int32_t)(val[k] * 128u / max[k]);
+            uint16_t c = !val[k] ? C_OFF : g_touch == (k | 128u) ? C_ACC : C_TXT;
+            cv_begin(240, 30, C_BLACK);
+            if (NAME[pg][set.eng % NENG][k][0]) {
+                cv_text(12, 7, &FONT_S, NAME[pg][set.eng % NENG][k], C_OFF);
+                cv_rect(72, 9, 128, 12, C_TRK);
+                cv_rect(72, 9, w, 12, C_TXT);
+                cv_rect(72 + (w > 1 ? w - 2 : 0), 6, 2, 18, val[k] ? C_ACC : C_OFF);
+                put_u(s, val[k]);
+                cv_text_at(204, 7, 24, &FONT_S, s, c, 2);   /* (the figure small: the bar says how much, the figure which step) */
+            }
+            cv_blit(0, 44 + 30 * (int32_t)k);
+        }
+        return;
+    }
     cv_begin(240, 54, C_BLACK);                 /* (two strips: a canvas holds 64 rows) */
     for (k = 0; k < 4u; k++) {
         int32_t cx = 36 + 56 * (int32_t)k;
@@ -1810,7 +1834,7 @@ static void draw_dials(void)                    /* KNOB 1..4, as they sit over t
         if (!NAME[pg][set.eng % NENG][k][0]) continue;
         cv_dial(cx * 16, 28 * 16, val[k] * 270u / max[k], c);
         put_u(s, val[k]);
-        cv_text_at(cx - 28, 28 - (int32_t)FONT_S.h / 2, 56, &FONT_S, s, c, 1);
+        cv_text_at(cx - 28, 28 - (int32_t)FONT_M.h / 2, 56, &FONT_M, s, c, 1);
     }
     cv_blit(0, 58);
     cv_begin(240, 20, C_BLACK);
@@ -1831,6 +1855,26 @@ static void draw_fx(uint32_t freeze)            /* SELECT and ALGORITHM, as bars
 {
     char s[16], *p = s;
     cv_begin(240, 44, C_BLACK);
+    if (PG_A) {                                 /* a second page: the two side by side under a rule, thin bars */
+        uint32_t v = g_fxheld ? set.dark : set.eng == 5u ? set.fdrive : set.eng == 4u ? set.edrive : set.doom, more = g_page == 2u;
+        cv_rect(12, 2, 216, 1, C_TRK);
+        cv_text(12, 8, &FONT_S, more ? "ATTACK" : freeze ? "FREEZE" : "SPACE", !more && freeze ? C_ACC : C_OFF);
+        if (more) put_time(s, TIME_MS[set.att % NTIME]);
+        else if (!set.space) put(s, "OFF");
+        else if (FX_T60_DS[set.space] == 65535u) put(s, "INF");
+        else if (FX_T60_DS[set.space] >= 1200u) { p = put_u(p, FX_T60_DS[set.space] / 600u); put(p, "M"); }
+        else { p = put_u(p, FX_T60_DS[set.space] / 10u); put(p, "S"); }
+        cv_text_at(12, 8, 104, &FONT_S, s, C_TXT, 2);
+        cv_rect(12, 28, 104, 4, C_TRK);
+        cv_rect(12, 28, (int32_t)(more ? set.att * 104u / (NTIME - 1u) : set.space * 104u / (FX_NSPACE - 1u)), 4, !more && freeze ? C_ACC : C_TXT);
+        cv_text(124, 8, &FONT_S, more ? "RELEASE" : g_fxheld ? "CHORALE" : set.eng == 4u || set.eng == 5u ? "DRIVE" : "DOOM", !more && g_fxheld ? C_ACC : C_OFF);
+        if (more) put_time(s, TIME_MS[set.rel % NTIME]); else if (v) put_u(s, v); else put(s, "OFF");
+        cv_text_at(124, 8, 104, &FONT_S, s, more || v ? C_TXT : C_OFF, 2);
+        cv_rect(124, 28, 104, 4, C_TRK);
+        cv_rect(124, 28, (int32_t)(more ? set.rel * 104u / (NTIME - 1u) : v * 104u / (g_fxheld || set.eng == 4u || set.eng == 5u ? 16u : 32u)), 4, C_TXT);
+        cv_blit(0, 166);
+        return;
+    }
     if (g_page == 2u) {                         /* MORE: SELECT is ATTACK, ALGORITHM is RELEASE */
         cv_text(12, 2, &FONT_S, "ATTACK", C_OFF);
         cv_rect(82, 6, 98, 8, C_TRK);
@@ -1909,8 +1953,7 @@ static void draw_global(void)                   /* the GLOBAL page, all of it */
     draw_text_box(0, 178, 240, &FONT_S, s, C_TXT, 1);
 #endif
     draw_text_box(0, 196, 240, &FONT_S, "REC = TAP   GLO = BACK", C_OFF, 1);
-    draw_text_box(0, 220, 240, &FONT_S, "DRONE", C_ACC, 1);   /* the firmware's name */
-    lcd_fill(119, 220, 2, 2, C_ACC); lcd_fill(119, 232, 2, 2, C_ACC);   /* (its O is the round omega: a tick over it, a tick under) */
+    draw_text_box(0, 220, 240, &FONT_S, "DR`NE", C_ACC, 1);   /* the firmware's name (` is the round omega) */
 }
 
 /* ---- MIDI in: from the main loop, and from app_idle while the screen draws (idle_ok) */
@@ -2239,7 +2282,7 @@ static void app_main(void)
         if (page != (page_drawn & 0xFFu) || page_drawn == ~0u) {
             page_drawn = page; g_page = (uint8_t)page;
             if (page == 1u) draw_global();
-            else { lcd_fill(0, 54, 240, 186, C_BLACK); draw_params(); lit_drawn = fx_drawn = midi_drawn = ~0u; }
+            else { lcd_fill(0, 44, 240, 196, C_BLACK); draw_params(); lit_drawn = fx_drawn = midi_drawn = ~0u; }   /* (from 44: a second page's rows begin there, the first page's bar ends at 52) */
         }
         if (page != 1u) {                       /* redraw only what changed */
             if (lit != lit_drawn) { lit_drawn = lit; draw_keys(lit); }
