@@ -4,7 +4,7 @@
 Seven engines (SWARM, LAYERS, RESѺN, CHѺIR, LŸR, NTRѺN, ѺBJECT), a reverb that goes from 1.5 s to for ever with FREEZE,
 ABYSS, DOOM and CHORALE. Work in progress; so far it has only run in the emulator and as a VST3 plugin, not on a real FM-1.
 
-- Try it in the browser: [FM-1 emulator with DRѺNE](https://joakimeriksson.github.io/fm1-emu/?package=https://raw.githubusercontent.com/MatejGyarfas/drone-fm1/main/release/drone.fwsc&name=DRONE)
+- Try it in the browser: [FM-1 emulator with DRѺNE](https://joakimeriksson.github.io/fm1-emu/?fw=link&package=https://raw.githubusercontent.com/MatejGyarfas/drone-fm1/main/release/drone.fwsc&name=DRONE)
 - The package: [`release/drone.fwsc`](release/drone.fwsc)
 - The source: `firmware/src/dinghy.c`, `firmware/src/drone_fx.h`; the plugin: `plugin/` (`./dev.sh plugin`)
 
