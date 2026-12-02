@@ -535,7 +535,7 @@ static const uint16_t VOWEL_F[5][4] = {{350, 600, 2400, 2675}, {400, 750, 2400, 
                                        {400, 1620, 2400, 2800}, {250, 1750, 2600, 3050}};   /* U O A E I (a bass's) */
 static const uint16_t VOWEL_A[5][4] = {{32767, 3277, 823, 1305}, {32767, 9235, 2920, 3277}, {32767, 14637, 11627, 11627},
                                        {32767, 8231, 11627, 8231}, {32767, 1036, 5193, 2603}};   /* 0, -20, -32, -28 dB .. */
-static const uint16_t D_HB[4] = {40, 50, 55, 60};   /* half of how wide each formant is, Hz */
+static const uint16_t D_HB[4] = {40, 50, 90, 100};   /* (the upper two wide: narrow, the one harmonic under them rang on by itself, a whistle about 2.2 kHz) */   /* half of how wide each formant is, Hz */
 static const uint16_t D_SIZE[6] = {1024, 1075, 963, 922, 1050, 1290};   /* each section's throats, Q10 (the basses': larger; the ghosts': small) */
 static const uint8_t D_TAB[6] = {0, 1, 1, 0, 1, 1}, D_OFS[7] = {0, 32, 40, 50, 60, 70, 76};
 static const char *const VOWEL_NAME[5] = {"U", "O", "A", "E", "I"};
@@ -567,6 +567,7 @@ static void d_curve(uint32_t cnt)               /* the next cnt points of the th
             int32_t ff = VOWEL_F[ix][k] + (((int32_t)VOWEL_F[ix + 1u][k] - (int32_t)VOWEL_F[ix][k]) * fr >> 8);
             int32_t a = VOWEL_A[ix][k] + (((int32_t)VOWEL_A[ix + 1u][k] - (int32_t)VOWEL_A[ix][k]) * fr >> 8);
             int32_t d = f - ff, hb = D_HB[k] * D_HB[k];
+            if (k >= 2u) a = (a * 13) >> 5;       /* (and 8 dB softer: where they were, the old choir was) */
             sum += (uint32_t)(((a * a) >> 15) * hb) / (uint32_t)(d * d + hb);
         }
         if (sum > 65535u) sum = 65535u;
@@ -656,7 +657,7 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
                 if (!dv[v].st[k]) dv[v].st[k] = 1u;   /* (new: see below) */
                 else dv[v].st[k] = (uint32_t)f | 2u;
                 d_act[na++] = (uint8_t)k;
-                { uint32_t bw = (uint32_t)(((uint64_t)(uint32_t)f * (uint32_t)relw) >> 16) + (wide ? pit >> 2 : 0u), w, a, gq, r = rnd();
+                { uint32_t bw = (uint32_t)(((uint64_t)(uint32_t)f * (uint32_t)relw) >> 16) + (wide ? pit >> 2 : 0u) + ((uint32_t)f > 146000000u ? ((uint32_t)f - 146000000u) >> 6 : 0u), w, a, gq, r = rnd();   /* (over 1.5 kHz wider still: breath, not tones) */
                   int32_t ni = (int32_t)(int16_t)r * 4096, nq = (int32_t)(int16_t)(r >> 16) * 4096;
                   w = (uint32_t)(((uint64_t)bw * 105414357u) >> 32);
                   a = 65536u - 0xFFFFFFFFu / (65536u + w);
