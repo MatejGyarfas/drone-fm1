@@ -398,12 +398,20 @@ static const uint16_t RING_G[NRING] = {443, 506, 573, 646, 726, 813, 909, 1014, 
 static volatile uint32_t p_cmodel, p_cring, p_cdust, p_cbright, p_csub;
 static struct { uint32_t ph[NMODE], cur[NMODE]; int32_t e[NMODE]; uint8_t ck[NMODE]; } cv[NV];
 static int32_t cg[3];                           /* DUST, BRIGHT, SUB as they are now (they glide) */
+static uint32_t c_model;                        /* the MODEL that sounds (the knob's, once the fade is through) */
+static int32_t c_fade = 32768;                  /* the modes' level while MODEL changes, Q15 */
 static uint32_t ab_low;                         /* the lowest mode sounding (a phase step; 0: none): ABYSS's grit keeps above it (see there) */
 
 static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int32_t att, int32_t rel, int32_t drift)
 {
-    uint32_t v, i, k, model = p_cmodel % NMODEL, ring = p_cring > 32u ? 32u : p_cring, scale_m = model == NMODEL - 1u;
-    int32_t slope;
+    uint32_t v, i, k, model, ring = p_cring > 32u ? 32u : p_cring, scale_m, snap = 0;
+    int32_t slope, f0 = c_fade, fs;
+    /* MODEL turned: the modes do not slide to where the new body has them (a swoop, and a jump in level): they are
+     * faded out (60 ms), put where they belong, and come back (120 ms). SUB sounds through it */
+    if (p_cmodel % NMODEL != c_model) { c_fade -= 3277; if (c_fade <= 0) { c_fade = 0; c_model = p_cmodel % NMODEL; snap = 1; } }
+    else if (c_fade < 32768) { c_fade += 1638; if (c_fade > 32768) c_fade = 32768; }
+    fs = (c_fade - f0) / (int32_t)n;
+    model = c_model; scale_m = model == NMODEL - 1u;
     cg[0] += ((int32_t)(p_cdust * 2048u) - cg[0]) / 4;
     cg[1] += ((int32_t)(11469u + p_cbright * 1331u) - cg[1]) / 4;   /* each mode so much of the one below: 0.35 .. 1 */
     cg[2] += ((int32_t)(p_csub * 2048u) - cg[2]) / 4;
@@ -442,7 +450,7 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
             t += (uint64_t)(((int64_t)t * (k & 4u ? -wd : wd)) >> 26);
             lv[k] = t > 0x70000000u ? 0 : w;    /* (over 19 kHz: left out) */
             w = (w * slope) >> 15;
-            cv[v].cur[k] = amp ? cv[v].cur[k] + (uint32_t)((int32_t)((uint32_t)t - cv[v].cur[k]) >> 3) : (uint32_t)t;
+            cv[v].cur[k] = amp && !snap ? cv[v].cur[k] + (uint32_t)((int32_t)((uint32_t)t - cv[v].cur[k]) >> 3) : (uint32_t)t;
             st[k] = cv[v].cur[k]; ph[k] = cv[v].ph[k]; e[k] = cv[v].e[k];
             in = (int32_t)(((int64_t)(((int32_t)(rnd() >> 16) - 32768) * gq >> 8) * (32768 - cg[0])) >> 15);   /* the noise: as loud whatever RING */
             if (strike && scale_m) { if (k == pick) in += (int32_t)(((int64_t)((rnd() & 1u ? 32767 : -32767) * ((gq * 13 * (ring > 9u ? 2304u / ring : 256u)) >> 16)) * cg[0]) >> 15); }   /* (a long ring: the strikes pile up, so each is less: it stays about as loud as at 9) */
@@ -466,7 +474,7 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
                 if (k & 1u) r += s; else l += s;
             }
             s = l; l = (3 * l + r) >> 2; r = (3 * r + s) >> 2;   /* the modes by turns left and right, a quarter into the other */
-            l = (l * mk) >> 8; r = (r * mk) >> 8;
+            { int32_t fg = (mk * ((f0 + fs * (int32_t)i) >> 7)) >> 8; l = (l * fg) >> 8; r = (r * fg) >> 8; }   /* (the make-up, and MODEL's fade) */
             sph += sst;
             s = (sine(sph) * cg[2]) >> 16;
             l += s; r += s;
