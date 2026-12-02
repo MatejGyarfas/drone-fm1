@@ -579,6 +579,16 @@ static void d_curve(uint32_t cnt)               /* the next cnt points of the th
     }
 }
 
+static uint32_t d_warm;
+static void d_wake(void)                        /* every block from power-on, till the tables are made: the sine a few hundred a block, then the
+                                                 * curves (all at once in the block of the first note, that block came late) */
+{
+    uint32_t k;
+    if (d_warm >= 4096u + 2u * DEN) return;
+    if (!d_warm) for (k = 0; k < DNC; k++) d_bus[k] = (uint8_t)(k < 3u || k % 5u == 0u ? 0u : ((k ^ (k >> 1)) & 1u) ? 1u : 2u);   /* the note's first three (most of it) and every fifth in the middle, the others in pairs left and right */
+    if (d_warm < 4096u) { for (k = 0; k < 256u; k++, d_warm++) d_sin[d_warm] = (int16_t)sine(d_warm << 20); }
+    else { d_curve(32u); d_warm += 32u; }
+}
 static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int32_t att, int32_t rel, int32_t drift)
 {
     uint32_t v, i, k, s, pw = 0;
@@ -611,11 +621,8 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
         pos = pos < 0 ? 0 : pos > 1023 ? 1023 : pos;
         dpp[k] = dready ? dpp[k] + ((pos - dpp[k] + 4) >> 3) : pos;
     }
-    if (!dready) {
-        for (k = 0; k < 4096u; k++) d_sin[k] = (int16_t)sine(k << 20);
-        for (k = 0; k < DNC; k++) d_bus[k] = (uint8_t)(k < 3u || k % 5u == 0u ? 0u : ((k ^ (k >> 1)) & 1u) ? 1u : 2u);   /* the note's first three (most of it) and every fifth in the middle, the others in pairs left and right */
-    }
-    d_curve(dready ? 64u : 2u * DEN);           /* both curves anew every 23 ms */
+    if (d_warm < 4096u + 2u * DEN) return;      /* (its tables are not made yet: the first tenth of a second after power-on) */
+    d_curve(64u);                               /* both curves anew every 23 ms */
     dready = 1;
     for (v = 0; v < NV; v++) {
         uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16), na = 0, sum = 0, rms;
@@ -1368,18 +1375,20 @@ static int16_t gr_buf[GRN] FX_POOL;
 static uint32_t gr_w, gr_scan, gr_fill, gr_src = 1u;   /* where it writes, where the grains start, how far the tone is laid (GRN: done) */
 static struct { uint32_t pos, wph, wa, wb; int32_t step; int16_t gl, gr; uint8_t on; } gg[NV][GNG];
 static int32_t gr_next[NV];
+static uint8_t gr_ready;                        /* something is kept (2 s after power-on) */
 
 static void engine_i(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int32_t att, int32_t rel, int32_t drift)
 {
     uint32_t v, i, k, w0;
     /* what is kept. TONE (and at power-on, till something is played): six harmonics on C3, twice, a hair apart, laid in a
-     * few hundred a block. ENGINES: every other frame of what has been added up so far, both sides together, halved */
+     * hundred a block. ENGINES: every other frame of what has been added up so far, both sides together, halved */
     if (gr_src != p_isrc) { gr_src = p_isrc; if (gr_src) gr_fill = 0; }
     if (gr_fill < GRN) {
-        for (i = 0; i < 512u; i++, gr_fill++) {
+        static const int32_t INV[6] = {32768, 16384, 10923, 8192, 6554, 5461};
+        for (i = 0; i < 96u && gr_fill < GRN; i++, gr_fill++) {   /* (2 s for all of it: more a block and the block came late) */
             uint32_t a = gr_fill * 25480120u, b = gr_fill * 25556560u;
             int32_t s = 0;
-            for (k = 1; k <= 6u; k++) s += (sine(a * k) + sine(b * k)) / (int32_t)k;
+            for (k = 1; k <= 6u; k++) s += ((sine(a * k) + sine(b * k)) * INV[k - 1u]) >> 15;
             gr_buf[gr_w] = (int16_t)(s >> 3); gr_w = (gr_w + 1u) & (GRN - 1u);
         }
     } else if (!gr_src && !p_ilock && (eng_on & 255u)) {
@@ -1388,6 +1397,7 @@ static void engine_i(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
             gr_buf[gr_w] = (int16_t)(s > 32767 ? 32767 : s < -32767 ? -32767 : s); gr_w = (gr_w + 1u) & (GRN - 1u);
         }
     }
+    if (gr_fill >= GRN) gr_ready = 1;
     w0 = gr_w;
     gr_scan += n * (p_iscan * 8192u);           /* (a frame at the pitch as played is 65536: a 32768th of what is kept, of 2^32) */
     if (!(eng_on & 256u)) return;
@@ -1417,7 +1427,7 @@ static void engine_i(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
                 nx = (int32_t)ivl + (((int32_t)ivl * ((int32_t)(z & 0xFFFFu) - 32768) >> 15) * (int32_t)p_ispr >> 4);
                 if (nx < 16) nx = 16;
                 for (k = 0; k < GNG && gg[v][k].on; k++) ;
-                if (k < GNG && g && gr_fill >= GRN) {
+                if (k < GNG && g && gr_ready) {
                     uint32_t st = ratio;
                     if (p_isca && ((y >> 8) & 15u) < p_isca) st = (uint32_t)(((uint64_t)st * I_SCA[((y >> 12) & 0xFFFFu) * (1u + p_isca / 2u) >> 16]) >> 16);
                     if (st > 1048576u) st >>= 1;
@@ -1881,6 +1891,7 @@ static void app_audio(int32_t *out, uint32_t n)
     }
     engine_f(out, n, scale, vol, att, rel, drift);   /* (it rests by itself, once its filter has rung out) */
     if (eng_on & 64u) engine_g(out, n, scale, vol, att, rel, drift);
+    d_wake();
     if (eng_on & 128u) engine_h(out, n, scale, vol, att, rel, drift);
     engine_i(out, n, scale, vol, att, rel, drift);   /* (always: it listens to the others)*/
     abyss(out, n);
