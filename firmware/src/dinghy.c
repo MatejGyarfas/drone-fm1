@@ -398,7 +398,7 @@ static const uint16_t MODEL_MK[NMODEL] = {0, 0, 0, 0, 150, 317, 199, 0};   /* Q8
 static const uint16_t RING_A[NRING] = {32768, 26720, 21788, 17767, 14488, 11814, 9633, 7855, 6405, 5223, 4259, 3473, 2832, 2309, 1883, 1535, 1252, 1021, 833, 679, 554, 451, 368, 300, 245, 200, 163, 133, 108, 88, 72, 59, 48};   /* Q16, a block */
 static const uint16_t RING_G[NRING] = {443, 506, 573, 646, 726, 813, 909, 1014, 1129, 1257, 1397, 1552, 1723, 1912, 2120, 2351, 2607, 2889, 3202, 3548, 3931, 4355, 4824, 5344, 5919, 6556, 7261, 8042, 8906, 9863, 10923, 12097, 13397};   /* Q8 */
 static volatile uint32_t p_cmodel, p_cring, p_cdust, p_cbright, p_csub;
-static struct { uint32_t ph[NMODE], cur[NMODE]; int32_t e[NMODE]; uint8_t ck[NMODE]; } cv[NV];
+static struct { uint32_t ph[NMODE], cur[NMODE]; int32_t e[NMODE], nz[NMODE]; uint8_t ck[NMODE]; } cv[NV];   /* (nz: the wind, smoothed once before it moves the level) */
 static int32_t cg[3];                           /* DUST, BRIGHT, SUB as they are now (they glide) */
 static uint32_t c_model;                        /* the MODEL that sounds (the knob's, once the fade is through) */
 static int32_t c_fade = 32768;                  /* the modes' level while MODEL changes, Q15 */
@@ -427,7 +427,7 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
         uint32_t ph[NMODE], st[NMODE], strike, pick;
         int32_t amp = voice[v].amp, g = voice[v].gate << 8, e[NMODE], es[NMODE], lv[NMODE], w = 32767, mk = 256;
         if (voice[v].eng != 2u) continue;
-        if (!amp && !g) { for (k = 0; k < NMODE; k++) { cv[v].e[k] = 0; cv[v].ck[k] = 0; } continue; }
+        if (!amp && !g) { for (k = 0; k < NMODE; k++) { cv[v].e[k] = 0; cv[v].nz[k] = 0; cv[v].ck[k] = 0; } continue; }
         { uint32_t lo = (uint32_t)(((uint64_t)base * MODEL_R[model][0]) >> 16); if (!ab_low || lo < ab_low) ab_low = lo; }
         for (k = 0; k < NOSC; k++) {            /* DRIFT: as the swarm's oscillators wander */
             if (!(rnd() & 127u)) voice[v].tp[k] = (int32_t)(rnd() >> 16) - 32768;
@@ -459,7 +459,13 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
             cv[v].cur[k] = amp && !snap ? cv[v].cur[k] + (uint32_t)((int32_t)((uint32_t)t - cv[v].cur[k]) >> 3) : (uint32_t)t;
             st[k] = cv[v].cur[k]; ph[k] = cv[v].ph[k]; e[k] = cv[v].e[k];
             in = (int32_t)(((int64_t)(((int32_t)(rnd() >> 16) - 32768) * gq >> 8) * (32768 - cg[0])) >> 15);   /* the noise: as loud whatever RING */
-            if (scale_m && cv[v].ck[k]) in = 0;   /* (Hijaz: a string that is stopped is not fed: it was kept fluttering by the wind) */
+            /* The wind moved the level through one smoothing only: that leaves noise far out on both sides of every
+             * mode (6 dB an octave), and under the lowest one it lies bare: a rumble about 40 Hz under a 69 Hz hum
+             * (measured: -23 dB of the whole from 28 to 56 Hz). Smoothed twice it falls away twice as fast; 1.41
+             * times as much goes in, so the mode is as loud */
+            cv[v].nz[k] += (int32_t)(((int64_t)(((in * 181) >> 7) - cv[v].nz[k]) * RING_A[ri]) >> 16);
+            in = cv[v].nz[k];
+            if (scale_m && cv[v].ck[k]) in = cv[v].nz[k] = 0;   /* (Hijaz: a string that is stopped is not fed: it was kept fluttering by the wind) */
             if (strike && scale_m) { if (k == pick) in += (int32_t)(((int64_t)((e[k] < 0 || (!e[k] && (rnd() & 1u)) ? -32767 : 32767) * ((gq * 13 * HJ_STRIKE) >> 16)) * cg[0]) >> 15); }   /* (as hard whatever RING: the leveller before the space sees to the sum; the way it swings already, so a strike adds and never turns it over) */
             else if (strike)
                 in += (int32_t)(((int64_t)((((int32_t)(rnd() >> 16) - 32768) * ((gq * 13) >> 9))) * cg[0]) >> 15);   /* the strike: 6.5 times that, once */
@@ -1384,7 +1390,7 @@ static void app_audio(int32_t *out, uint32_t n)
         if (e != v_eng[v]) {
             v_eng[v] = (uint8_t)e;
             voice[v].amp = 0; voice[v].me = 0; voice[v].mst = 0;
-            for (k = 0; k < NMODE; k++) { cv[v].e[k] = 0; cv[v].ck[k] = 0; }
+            for (k = 0; k < NMODE; k++) { cv[v].e[k] = 0; cv[v].nz[k] = 0; cv[v].ck[k] = 0; }
             for (k = 0; k < GM; k++) gv[v].y1[k] = gv[v].y2[k] = 0;
             gv[v].pe = gv[v].vs = gv[v].fdc = gv[v].dq = 0; gv[v].pg = -1;
         }
