@@ -1798,15 +1798,15 @@ static void draw_bar(void)                      /* the top: the engine, what it 
     cv_text_at(128, pa ? 4 : 9, 100, &FONT_S, s, C_OFF, 2);
     if (g_hold) cv_text_at(96, pa ? 4 : 9, 124 - text_w(&FONT_S, s), &FONT_S, "HOLD", C_ACC, 2);   /* (left of the figure, a space between) */
     if (g_full) cv_text_at(128, pa ? 22 : 34, 100, &FONT_S, "FULL", C_ACC, 2);   /* all four voices are held: the note did not sound */
-    else if (g_engs & ~(1u << set.eng)) {       /* other engines sound under this one: their names (this one's stripe says its own) */
+    else if (g_engs & ~(1u << set.eng)) {       /* other engines sound under this one: their names, cut short (this one's stripe says its own) */
         int32_t x = 228, w, y = pa ? 22 : 34;
         uint32_t e, more = 0, j;
         for (e = NENG; e-- > 0u;) if ((g_engs >> e & 1u) && e != set.eng) {
             const char *en = ENG_NAME[e] + 2;
-            for (j = 0; en[j] && j < 11u; j++) nb[j] = en[j] == 'O' ? '`' : en[j] == 'Y' && e == 4u ? '^' : en[j];
+            for (j = 0; en[j] && j < 3u; j++) nb[j] = en[j] == 'O' ? '`' : en[j] == 'Y' && e == 4u ? '^' : en[j];   /* (its first three letters: SWA, RES, LYR) */
             nb[j] = 0;
             w = text_w(&FONT_S, nb);
-            if (x - w < 136) { more++; continue; }   /* (no room: counted) */
+            if (x - w < 120) { more++; continue; }   /* (no room: counted) */
             x -= w;
             cv_text(x, y, &FONT_S, nb, C_OFF);
             x -= 7;
