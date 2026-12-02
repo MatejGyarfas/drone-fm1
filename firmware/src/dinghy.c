@@ -410,7 +410,9 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     int32_t slope, f0 = c_fade, fs, hjk;
     /* MODEL turned: the modes do not slide to where the new body has them (a swoop, and a jump in level): they are
      * faded out (60 ms), put where they belong, and come back (120 ms). SUB sounds through it */
-    if (p_cmodel % NMODEL != c_model) { c_fade -= 3277; if (c_fade <= 0) { c_fade = 0; c_model = p_cmodel % NMODEL; snap = 1; } }
+    if (p_cmodel % NMODEL != c_model) {         /* (put there in a block that begins silent: not in the last of the fade) */
+        if (!c_fade) { c_model = p_cmodel % NMODEL; snap = 1; } else { c_fade -= 3277; if (c_fade < 0) c_fade = 0; }
+    }
     else if (c_fade < 32768) { c_fade += 1638; if (c_fade > 32768) c_fade = 32768; }
     fs = (c_fade - f0) / (int32_t)n;
     model = c_model; scale_m = model == NMODEL - 1u;
@@ -1347,9 +1349,15 @@ static lim_t lim_in = {0, 65536u, 0}, lim_out = {0, 65536u, 0};
  * (20 ms): it used to drop while the signal was over the mark, sample by sample, and a low note stays over it for
  * milliseconds a swing, so the gain fell by a third within one swing: a thump about 40 Hz, at every swell of a
  * loud low sound (BELL, GONG, PLATE, HIJAZ under a wind). What gets past in those 20 ms the way out rounds off */
-static void limiter(int32_t *out, uint32_t n, lim_t *lm, int32_t thr)
+/* The one at the way out looks ahead: what it lets out is 23 ms old (LA_N), so its gain is down (in 12 ms) before
+ * the crest that asked for it is there. Without that the first crest of anything new and louder went out whole and
+ * was rounded: a thud when MODEL came to HIJAZ (5 dB more than a body), a tick at a hard strike into a full sound */
+#define LA_N 1024u
+static int32_t la_buf[2u * LA_N];
+static uint32_t la_w;
+static void limiter(int32_t *out, uint32_t n, lim_t *lm, int32_t thr, uint32_t ahead)
 {
-    uint32_t i, g = lm->g, tg;
+    uint32_t i, g = lm->g, tg, sh = ahead ? 9u : 10u;
     int32_t pk = 0;
     for (i = 0; i < 2u * n; i++) { int32_t a = out[i] < 0 ? -out[i] : out[i]; if (a > pk) pk = a; }
     /* It used to begin forgetting at once, so the gain crept up between the crests of a sound that stays loud (a
@@ -1363,7 +1371,13 @@ static void limiter(int32_t *out, uint32_t n, lim_t *lm, int32_t thr)
     tg = lm->env > thr ? (uint32_t)(((uint32_t)thr << 14) / ((uint32_t)lm->env >> 2)) : 65536u;   /* thr / env, Q16 */
     if (tg > 65536u) tg = 65536u;
     for (i = 0; i < n; i++) {
-        g = (uint32_t)((int32_t)g + (((int32_t)tg - (int32_t)g) >> 10));
+        g = (uint32_t)((int32_t)g + (((int32_t)tg - (int32_t)g) >> sh));
+        if (ahead) {
+            int32_t a = la_buf[la_w], b = la_buf[la_w + 1u];
+            la_buf[la_w] = out[2u * i]; la_buf[la_w + 1u] = out[2u * i + 1u];
+            out[2u * i] = a; out[2u * i + 1u] = b;
+            la_w = (la_w + 2u) & (2u * LA_N - 1u);
+        }
         out[2u * i] = (int32_t)(((int64_t)out[2u * i] * g) >> 16);
         out[2u * i + 1u] = (int32_t)(((int64_t)out[2u * i + 1u] * g) >> 16);
     }
@@ -1542,10 +1556,10 @@ static void app_audio(int32_t *out, uint32_t n)
     abyss(out, n);
     doom(out, n);
     chorale(out, n, scale);
-    limiter(out, n, &lim_in, LIM_T);
+    limiter(out, n, &lim_in, LIM_T, 0);
     fx_process(out, n);
     for (i = 0; i < 2u * n; i++) out[i] *= OUT_GAIN;
-    limiter(out, n, &lim_out, LIM_OUT);
+    limiter(out, n, &lim_out, LIM_OUT, 1);
     for (i = 0; i < 2u * n; i++) out[i] = out_clip(out[i]);
     for (i = 0; i < n && click_left; i++) {     /* the click */
         int32_t s;
