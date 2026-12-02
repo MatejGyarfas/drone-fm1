@@ -514,169 +514,202 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     }
 }
 
-#define D_REF 157u                             /* (65 Hz: as it is) */
-#define D_GAIN 8                                /* as loud as the other engines */
-/* ---- engine D, the choir: formant-wave-function synthesis (FOF: Rodet, IRCAM's CHANT; laid out as in the MIT-licensed
- * MonkSynth: a grain made ahead, added in once a period). A throat is a grain of 23 ms: five decaying sines, a chest
- * (130 Hz) and four formants where a bass has them for the vowel, each as loud and as long as there. A singer adds
- * his throat's grain to the output every time his vocal cords close: at the note's rate, so the formants stay where
- * they are whatever is sung. Every note is four singers (two at the note, two an octave below; left and right) with
- * four different throats: each a little larger or smaller, each wandering between the vowels on his own (MOVE).
- * VOWEL: U, O, A, E, I and all between. CHOIR: how far apart they sing (detune, vibrato, the cords' unevenness).
- * SWELL: each singer fades and comes back in his own time, the deeper the more: the choir breathes.
- * THROAT (MORE): giants .. children. On the VOICES page (ENV):
- * HARMONY: three more singers a note, one after the other, each on a degree of the Hijaz scale over the note (first
- *   the fifth, the third, the octave); every six seconds or so one glides to another degree
- * GHOST: two more an octave up, falsetto: a small throat, soft, never loud */
-#define DGL 1024u                               /* a grain */
-#define DNT 5u                                  /* throats (the last: the ghosts') */
-#define DS 9u                                   /* singers a note: 0 1 at it, 2 3 below, 4 5 6 HARMONY, 7 8 GHOST */
+/* ---- engine D, the choir. A choir is not one voice many times: on every harmonic of the note stand as many tones as
+ * there are singers, each a little off and wavering, and together they are a narrow band of noise about that
+ * harmonic, the wider the higher (PADsynth's plan, Nasca Octavian Paul's; there a table made ahead, here made as it
+ * sounds: two slow noises a quarter turn apart times a cosine and a sine at the harmonic, which is that band). How
+ * loud each band is says the vowel: the throat's resonances (four formants where a bass has them, and the chest
+ * under them) stay where they are whatever is sung.
+ * Every note: the section at the note (its harmonics to 44) and basses an octave below (what they add between).
+ * VOWEL: U, O, A, E, I and all between. CHOIR: how many sing, by how wide the bands are (2 .. 23 cents either way:
+ *   a few voices in tune .. a hall full). SWELL: each section fades and comes back in its own time.
+ * MOVE: the throats wander between the vowels, two of them, each on its own. THROAT (MORE): giants .. children.
+ * On the VOICES page (ENV):
+ * HARMONY: three more sections a note, one after the other, each on a degree of the Hijaz scale over the note
+ *   (first the fifth, the third, the octave); every six seconds or so one glides to another degree
+ * GHOST: one more an octave up, falsetto: a small throat, soft, never loud */
+#define DNC 76u                                 /* bands a note: 32 at it, 8 below, 3 x 10 HARMONY, 6 GHOST */
+#define DEN 128u                                /* the throat's curve: every 48 Hz to 6 kHz */
+#define D_GAIN 300                              /* Q8: as loud as the other engines */
 static const uint16_t VOWEL_F[5][4] = {{350, 600, 2400, 2675}, {400, 750, 2400, 2600}, {600, 1040, 2250, 2450},
                                        {400, 1620, 2400, 2800}, {250, 1750, 2600, 3050}};   /* U O A E I (a bass's) */
 static const uint16_t VOWEL_A[5][4] = {{32767, 3277, 823, 1305}, {32767, 9235, 2920, 3277}, {32767, 14637, 11627, 11627},
                                        {32767, 8231, 11627, 8231}, {32767, 1036, 5193, 2603}};   /* 0, -20, -32, -28 dB .. */
-static const uint16_t D_R[5] = {65117, 65303, 65164, 65071, 64978};   /* a sample's decay, Q16: 90, 50, 80, 100, 120 Hz wide */
-static const uint16_t D_SIZE[DNT] = {1024, 1075, 922, 963, 1290};   /* each throat's size, Q10 (the low singers': larger) */
-static const uint8_t D_THR[DS] = {0, 1, 2, 3, 1, 0, 3, 4, 4}, D_CH[DS] = {0, 1, 1, 0, 1, 0, 0, 0, 1};
-#define D_CHEST 26000                           /* the chest's level (Q15, of the first formant's) */
+static const uint16_t D_HB[4] = {40, 50, 55, 60};   /* half of how wide each formant is, Hz */
+static const uint16_t D_SIZE[6] = {1024, 1075, 963, 922, 1050, 1290};   /* each section's throats, Q10 (the basses': larger; the ghosts': small) */
+static const uint8_t D_TAB[6] = {0, 1, 1, 0, 1, 1}, D_OFS[7] = {0, 32, 40, 50, 60, 70, 76};
 static const char *const VOWEL_NAME[5] = {"U", "O", "A", "E", "I"};
 static volatile uint32_t p_dvowel, p_dchoir, p_dswell, p_dmove, p_dthroat, p_dharm, p_dghost;
-static int16_t dgr[DNT][2][DGL];                /* the grains: the one in use and the one being made */
-static uint8_t dfront[DNT], dready;
-static uint32_t d_t, d_i, d_ph[5], d_inc[5];    /* the one being made: whose, how far, the sines */
-static int32_t d_e[5], d_a[5];
-static int32_t dring[2][2048];                  /* what the grains add up to, left and right */
-static uint32_t dpos;
-static int32_t dg[4], dmv[DNT], dmt[DNT], dpp[DNT], ddc[2];
-static struct { uint32_t ph, cur, vib; int32_t wp, tp, wa, ta, dz, dzt; } ds[NV][DS];   /* (dz: how far a singer has faded) */
+static uint16_t denv[2][DEN];                   /* the two throats' curves as they are now */
+static uint32_t denv_i, dready;
+static int32_t dg[4], dmv[2], dmt[2], dpp[2];
+static struct {
+    uint32_t ph[DNC], st[DNC];                  /* each band: its phase, its step (0: silent) */
+    int32_t si[DNC], sq[DNC];                   /* its two noises */
+    int32_t ci[DNC], cq[DNC], di[DNC], dq[DNC]; /* what they give now (Q15 << 8) and a sample's step */
+    int32_t dz[6], dzt[6];                      /* SWELL: how far each section has faded */
+} dv[NV];
+static int32_t d_a[DNC];
+static int16_t d_sin[4096];                     /* a turn of sine: two looked up a band a sample (made once, from sine()) */
+static uint8_t d_act[DNC], d_bus[DNC];          /* (d_bus: where each band sits: 0 the middle, 1 left, 2 right) */
 static uint32_t dhc[NV][3];                     /* HARMONY: where each is over the note (Q16), and where he goes */
 static uint8_t dht[NV][3] = {{4, 2, 7}, {4, 2, 7}, {4, 2, 7}, {4, 2, 7}};
+static uint32_t g_isqrt(uint32_t x);
 
-static void d_grain(uint32_t cnt)               /* the next cnt samples of the grain being made */
+static void d_curve(uint32_t cnt)               /* the next cnt points of the throats' curves */
 {
-    uint32_t k, atk = d_t == 4u ? 192u : 96u;   /* in over 2 ms: no click (the ghosts: 4, softer) */
-    int16_t *g = dgr[d_t][dfront[d_t] ^ 1u];
-    if (!d_i) {                                 /* a new one: where this throat's formants are now */
-        int32_t pos = dpp[d_t], fr, thr = ((666 + (int32_t)p_dthroat * 45) * D_SIZE[d_t]) >> 10;   /* THROAT: 0.65 .. 1.35 */
-        uint32_t ix = (uint32_t)pos >> 8;
-        fr = pos & 255;
-        d_inc[0] = (uint32_t)((130 * thr) >> 10) * 97391u; d_a[0] = d_t == 4u ? D_CHEST / 2 : D_CHEST;   /* 2^32 / 44100 */
+    for (; cnt; cnt--, denv_i = (denv_i + 1u) % (2u * DEN)) {
+        uint32_t t = denv_i / DEN, j = denv_i % DEN, ix = (uint32_t)dpp[t] >> 8, k, sum;
+        int32_t fr = dpp[t] & 255, f = (int32_t)j * 48, c;
+        c = (int32_t)(2949120000u / (uint32_t)(f * f + 90000));   /* the chest: all of it under 300 Hz, 24 dB an octave less over it */
+        sum = (uint32_t)((((c * c) >> 15) * 13107) >> 15);
         for (k = 0; k < 4u; k++) {
-            int32_t f = VOWEL_F[ix][k] + (((int32_t)VOWEL_F[ix + 1u][k] - (int32_t)VOWEL_F[ix][k]) * fr >> 8);
-            d_inc[k + 1u] = (uint32_t)((f * thr) >> 10) * 97391u;
-            d_a[k + 1u] = VOWEL_A[ix][k] + (((int32_t)VOWEL_A[ix + 1u][k] - (int32_t)VOWEL_A[ix][k]) * fr >> 8);
+            int32_t ff = VOWEL_F[ix][k] + (((int32_t)VOWEL_F[ix + 1u][k] - (int32_t)VOWEL_F[ix][k]) * fr >> 8);
+            int32_t a = VOWEL_A[ix][k] + (((int32_t)VOWEL_A[ix + 1u][k] - (int32_t)VOWEL_A[ix][k]) * fr >> 8);
+            int32_t d = f - ff, hb = D_HB[k] * D_HB[k];
+            sum += (uint32_t)(((a * a) >> 15) * hb) / (uint32_t)(d * d + hb);
         }
-        for (k = 0; k < 5u; k++) { d_ph[k] = 0; d_e[k] = 1 << 30; }
+        if (sum > 65535u) sum = 65535u;
+        denv[t][j] = (uint16_t)g_isqrt(sum << 14);
     }
-    for (; cnt && d_i < DGL; cnt--, d_i++) {
-        int32_t s = 0, w = 32767;
-        for (k = 0; k < 5u; k++) {
-            s += (((sine(d_ph[k]) * (d_e[k] >> 15)) >> 15) * d_a[k]) >> 15;
-            d_ph[k] += d_inc[k];
-            d_e[k] = (int32_t)(((int64_t)d_e[k] * D_R[k]) >> 16);
-        }
-        if (d_i < atk) w = (32767 - sine(0x40000000u + d_i * (0x80000000u / atk))) >> 1;
-        else if (d_i >= DGL - 256u) w = (32767 + sine(0x40000000u + (d_i - (DGL - 256u)) * 8388608u)) >> 1;   /* out over 6 */
-        g[d_i] = (int16_t)((s * w) >> 17);      /* (a quarter: the five fit) */
-    }
-    if (d_i >= DGL) { dfront[d_t] ^= 1u; d_i = 0; d_t = (d_t + 1u) % DNT; if (!d_t) dready = 1; }
 }
 
 static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int32_t att, int32_t rel, int32_t drift)
 {
-    uint32_t v, i, k, c;
-    int32_t choir, swell, harm, ghost;
+    uint32_t v, i, k, s;
+    int32_t choir, swell, harm, ghost, relw, thr;
     if (n > 256u) n = 256u;
     dg[0] += ((int32_t)(p_dchoir * 2048u) - dg[0]) / 4;
     dg[1] += ((int32_t)(p_dswell * 2048u) - dg[1]) / 4;
     dg[2] += ((int32_t)(p_dharm * 2048u) - dg[2]) / 4;
     dg[3] += ((int32_t)(p_dghost * 2048u) - dg[3]) / 4;
     choir = dg[0]; swell = dg[1]; harm = dg[2]; ghost = dg[3];
-    for (k = 0; k < DNT; k++) {                 /* where each throat is between the vowels */
+    relw = 98 + ((choir * 787) >> 15);          /* half a band's width over its pitch, Q16: 0.15 .. 1.35 % */
+    thr = 666 + (int32_t)p_dthroat * 45;        /* THROAT: 0.65 .. 1.35 */
+    for (k = 0; k < 2u; k++) {                  /* where each throat is between the vowels */
         int32_t pos;
         if (!(rnd() & 255u)) dmt[k] = (int32_t)(rnd() >> 16) - 32768;   /* a new place to wander to, every 1.5 s or so */
         dmv[k] += (dmt[k] - dmv[k]) >> 8;
         pos = (int32_t)p_dvowel * 32 + ((dmv[k] * (int32_t)p_dmove) >> 10);   /* 256 a vowel; MOVE 16: two vowels either way */
         pos = pos < 0 ? 0 : pos > 1023 ? 1023 : pos;
-        dpp[k] += (pos - dpp[k] + 4) >> 3;
+        dpp[k] = dready ? dpp[k] + ((pos - dpp[k] + 4) >> 3) : pos;
     }
-    d_grain(dready ? 512u : DGL);               /* a throat is made anew every 58 ms (at the start: one a block) */
+    if (!dready) {
+        for (k = 0; k < 4096u; k++) d_sin[k] = (int16_t)sine(k << 20);
+        for (k = 0; k < DNC; k++) d_bus[k] = (uint8_t)(k % 5u == 0u ? 0u : ((k ^ (k >> 1)) & 1u) ? 1u : 2u);   /* every fifth in the middle, the others in pairs left and right */
+    }
+    d_curve(dready ? 64u : 2u * DEN);           /* both curves anew every 23 ms */
+    dready = 1;
     for (v = 0; v < NV; v++) {
-        uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16);
-        uint32_t ph[DS], st[DS], who[DS], nw = 0, w;
-        int32_t amp = voice[v].amp, g = voice[v].gate << 8, oa[DS];
-        static const uint32_t VIB[4] = {2670000u, 3010000u, 3350000u, 3640000u};   /* 4.7 .. 6.4 Hz a block */
-        if (voice[v].eng != 3u || (!amp && !g)) continue;
-        for (k = 0; k < DS; k++) {
-            uint32_t t = base;
-            int32_t dv, lvl = 32768;
-            if (k >= 7u) { t = base << 1; lvl = (ghost * 14746) >> 15; }   /* GHOST: to 0.45 */
-            else if (k >= 4u) {                 /* HARMONY: one more every five steps, each in over six; to 0.7 */
-                uint32_t h = k - 4u, to;
+        uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16), na = 0, sum = 0, rms;
+        int32_t amp = voice[v].amp, g = voice[v].gate << 8, lvs[6];
+        if (voice[v].eng != 3u) continue;
+        if (!amp && !g) { for (k = 0; k < DNC; k++) { dv[v].st[k] = 0; dv[v].ci[k] = dv[v].cq[k] = 0; } continue; }
+        for (k = 0; k < NOSC; k++) {            /* DRIFT: as the swarm's oscillators wander (the whole note) */
+            if (!(rnd() & 127u)) voice[v].tp[k] = (int32_t)(rnd() >> 16) - 32768;
+            voice[v].wp[k] += (voice[v].tp[k] - voice[v].wp[k]) >> 7;
+        }
+        base = (uint32_t)((int64_t)base + (((int64_t)base * (voice[v].wp[0] * drift)) >> 26));
+        for (s = 0; s < 6u; s++) {              /* each section: where it sings, how loud; each band: where it is, what the throat makes of it */
+            uint32_t pit = base, dvs = (uint32_t)(((thr * D_SIZE[s]) >> 10) * 18261) >> 10;
+            int32_t lvl = 32768;
+            if (s == 1u) { pit = base >> 1; lvl = 24576; }
+            else if (s == 5u) { pit = base << 1; lvl = (ghost * 14746) >> 15; }   /* GHOST: to 0.45 */
+            else if (s >= 2u) {                 /* HARMONY: one more every five steps, each in over six; to 0.7 */
+                uint32_t h = s - 2u, to;
                 lvl = ((harm - (int32_t)h * 10240) * 8) / 3;
                 lvl = lvl < 0 ? 0 : lvl > 32768 ? 32768 : lvl;
                 lvl = (lvl * 22938) >> 15;
                 if (!(rnd() & 1023u)) dht[v][h] = (uint8_t)(1u + (((rnd() >> 8) * 7u) >> 24));
                 to = MODEL_R[NMODEL - 1u][dht[v][h] & 7u];
                 dhc[v][h] = dhc[v][h] ? dhc[v][h] + (uint32_t)((int32_t)(to - dhc[v][h]) >> 5) : to;   /* (a glide of 0.2 s) */
-                t = (uint32_t)(((uint64_t)base * dhc[v][h]) >> 16);
+                pit = (uint32_t)(((uint64_t)base * dhc[v][h]) >> 16);
             }
-            else if (k >= 2u) { t = base >> 1; lvl = 24576; }
-            if (!lvl) { ds[v][k].cur = 0; continue; }
-            if (!(rnd() & 127u)) ds[v][k].tp = (int32_t)(rnd() >> 16) - 32768;
-            if (!(rnd() & 127u)) ds[v][k].ta = (int32_t)(rnd() >> 16) - 32768;
-            ds[v][k].wp += (ds[v][k].tp - ds[v][k].wp) >> 7;
-            ds[v][k].wa += (ds[v][k].ta - ds[v][k].wa) >> 7;
-            if (!(rnd() & 511u)) ds[v][k].dzt = (int32_t)(((rnd() >> 17) * (uint32_t)swell) >> 15);   /* SWELL: every 3 s somewhere else */
-            if (ds[v][k].dzt > swell) ds[v][k].dzt = swell;
-            ds[v][k].dz += (ds[v][k].dzt - ds[v][k].dz) >> 8;
-            ds[v][k].vib += VIB[k & 3u] + k * 90000u;
-            dv = ((DET_W[k & 3u] * 393) >> 8) + ((sine(ds[v][k].vib) * 131) >> 15);   /* CHOIR 16: 20 cents apart, a vibrato of 7 (Q15) */
-            if (k >= 4u) dv = (dv * 3) >> 2;
-            t += (uint32_t)(int32_t)(((int64_t)t * ((dv * choir) >> 15)) >> 15);
-            t += (uint32_t)(int32_t)(((int64_t)t * (ds[v][k].wp * drift)) >> 26);
-            ds[v][k].cur = amp && ds[v][k].cur ? ds[v][k].cur + (uint32_t)((int32_t)(t - ds[v][k].cur) >> 3) : t;
-            st[nw] = ds[v][k].cur; ph[nw] = ds[v][k].ph;
-            oa[nw] = 32767 - (((ds[v][k].wa + 32768) * drift * 716) >> 15);
-            oa[nw] = (int32_t)(((uint32_t)oa[nw] * D_REF) / isqrt32((st[nw] >> 8) + 1u));   /* the higher, the more grains at once: as loud */
-            if (oa[nw] > 65535) oa[nw] = 65535;
-            oa[nw] = (int32_t)(((int64_t)oa[nw] * lvl) >> 15);
-            oa[nw] = (int32_t)(((int64_t)oa[nw] * (32768 - ds[v][k].dz)) >> 15);
-            oa[nw] += (int32_t)(((int64_t)oa[nw] * swell * 3) >> 18);   /* (fewer sing at once: each louder, to 1.4) */
-            if (oa[nw] > 98000) oa[nw] = 98000;
-            who[nw++] = k;
-        }
-        for (i = 0; i < n; i++) {
-            if (amp < g) { amp += att; if (amp > g) amp = g; }
-            else if (amp > g) { amp -= rel; if (amp < g) amp = g; }
-            for (w = 0; w < nw; w++) {
-                ph[w] += st[w];
-                if (ph[w] < st[w]) {            /* the cords close: a grain from here on */
-                    const int16_t *gr;
-                    int32_t a = (int32_t)(((((int64_t)(amp >> 8) * oa[w]) >> 15) * vol) >> 15), *rg, a0, a1, prev = 0;
-                    uint32_t p = dpos + i, j, fr = ph[w] / ((st[w] >> 12) + 1u);   /* how long ago, of a sample (Q12) */
-                    k = who[w]; gr = dgr[D_THR[k]][dfront[D_THR[k]]]; rg = dring[D_CH[k]];
-                    a -= (a * (int32_t)((rnd() >> 22) * (uint32_t)choir >> 15)) >> 13;   /* CHOIR: each a little weaker or not (to 1/8) */
-                    if (fr > 4095u) fr = 4095u;
-                    a1 = (int32_t)(((int64_t)a * (int32_t)(4096u - fr)) >> 12); a0 = a - a1;   /* (between two samples: or high notes hiss) */
-                    if (a > 0) for (j = 0; j < DGL; j++) { int32_t cur = gr[j]; rg[(p + j) & 2047u] += (cur * a1 + prev * a0) >> 12; prev = cur; }
-                    ph[w] += (uint32_t)(((rnd() >> 8) * (uint64_t)(uint32_t)choir) >> 15);   /* and the next a little early (to 0.4 %) */
+            if (!(rnd() & 511u)) dv[v].dzt[s] = (int32_t)(((rnd() >> 17) * (uint32_t)swell) >> 15);   /* SWELL: every 3 s somewhere else */
+            if (dv[v].dzt[s] > swell) dv[v].dzt[s] = swell;
+            dv[v].dz[s] += (dv[v].dzt[s] - dv[v].dz[s]) >> 8;
+            lvs[s] = 32768 - dv[v].dz[s];
+            lvs[s] += (int32_t)(((int64_t)lvs[s] * swell * 3) >> 18);   /* (fewer sing at once: each louder, to 1.4) */
+            for (k = D_OFS[s]; k < D_OFS[s + 1u]; k++) {
+                uint32_t c = k - D_OFS[s], m, ix, wide = 0;
+                uint64_t f;
+                int32_t e;
+                if (s == 0u) { m = c < 20u ? c + 1u : 2u * c - 18u; wide = c >= 20u; }   /* 1 .. 20, then every other to 44 */
+                else if (s == 1u) m = 2u * c + 1u;                                      /* (of half the note: 1, 3 .. 15) */
+                else if (s == 5u) m = c + 1u;
+                else { m = c < 8u ? c + 1u : 2u * c - 6u; wide = c >= 8u; }             /* 1 .. 8, 10, 12 */
+                f = (uint64_t)pit * m;
+                if (!lvl || f > 584000000u) {   /* (over 6 kHz: left out; one that sounded goes out over a block, not at once) */
+                    d_a[k] = 0;
+                    if (dv[v].st[k] > 1u && (dv[v].ci[k] || dv[v].cq[k])) { dv[v].di[k] = dv[v].dq[k] = 0; d_act[na++] = (uint8_t)k; }
+                    else { dv[v].st[k] = 0; dv[v].ci[k] = dv[v].cq[k] = 0; }
+                    continue;
+                }
+                ix = (uint32_t)f / dvs;         /* where on the curve, Q8 */
+                if (ix >= (DEN - 1u) * 256u) e = denv[D_TAB[s]][DEN - 1u];
+                else e = denv[D_TAB[s]][ix >> 8] + ((((int32_t)denv[D_TAB[s]][(ix >> 8) + 1u] - (int32_t)denv[D_TAB[s]][ix >> 8]) * (int32_t)(ix & 255u)) >> 8);
+                if (wide) e = (e * 181) >> 7;   /* (it stands for two) */
+                if (f > 511000000u) e = e * (int32_t)((584000000u - (uint32_t)f) >> 12) / 17822;   /* (fading from 5.25 kHz) */
+                e = (int32_t)(((int64_t)e * lvl) >> 15);
+                if (s < 2u) sum += (uint32_t)((e >> 4) * (e >> 4));   /* (as loud whatever SWELL does: it is measured before) */
+                d_a[k] = (int32_t)(((int64_t)e * lvs[s]) >> 15);
+                if (!dv[v].st[k]) dv[v].st[k] = 1u;   /* (new: see below) */
+                else dv[v].st[k] = (uint32_t)f | 2u;
+                d_act[na++] = (uint8_t)k;
+                { uint32_t bw = (uint32_t)(((uint64_t)(uint32_t)f * (uint32_t)relw) >> 16) + (wide ? pit >> 2 : 0u), w, a, gq, r = rnd();
+                  int32_t ni = (int32_t)(int16_t)r * 4096, nq = (int32_t)(int16_t)(r >> 16) * 4096;
+                  w = (uint32_t)(((uint64_t)bw * 105414357u) >> 32);
+                  a = 65536u - 0xFFFFFFFFu / (65536u + w);
+                  if (a < 8u) a = 8u;
+                  gq = g_isqrt(((131072u - a) << 14) / a) * 2u;   /* what makes it as loud whatever the width, Q8 */
+                  if (dv[v].st[k] == 1u) {      /* a band that begins: its noises where they might be, not at nothing */
+                      dv[v].si[k] = ni / (int32_t)((gq >> 8) | 1u); dv[v].sq[k] = nq / (int32_t)((gq >> 8) | 1u);
+                      dv[v].st[k] = (uint32_t)f | 2u;
+                  } else {
+                      dv[v].si[k] += (int32_t)(((int64_t)(ni - dv[v].si[k]) * a) >> 16);
+                      dv[v].sq[k] += (int32_t)(((int64_t)(nq - dv[v].sq[k]) * a) >> 16);
+                  }
+                  dv[v].di[k] = (int32_t)(((int64_t)dv[v].si[k] * gq) >> 8);   /* (kept here till the levels are known) */
+                  dv[v].dq[k] = (int32_t)(((int64_t)dv[v].sq[k] * gq) >> 8);
                 }
             }
         }
-        for (w = 0; w < nw; w++) ds[v][who[w]].ph = ph[w];
+        rms = g_isqrt(sum) | 1u;
+        for (i = 0, s = 0; i < na; i++) {       /* together always as loud (the note's own two sections; the others add) */
+            int32_t a, t;
+            k = d_act[i];
+            a = (int32_t)((uint32_t)(d_a[k] >> 4) * 19661u / rms);
+            if (a > 40000) a = 40000;
+            if (a < 64 && !dv[v].ci[k] && !dv[v].cq[k]) continue;   /* (50 dB under the rest and silent: not played) */
+            d_act[s++] = (uint8_t)k;
+            t = (int32_t)(((int64_t)dv[v].di[k] * a) >> 19);
+            t = t > 15000000 ? 15000000 : t < -15000000 ? -15000000 : t;
+            dv[v].di[k] = (t - dv[v].ci[k]) / (int32_t)n;
+            t = (int32_t)(((int64_t)dv[v].dq[k] * a) >> 19);
+            t = t > 15000000 ? 15000000 : t < -15000000 ? -15000000 : t;
+            dv[v].dq[k] = (t - dv[v].cq[k]) / (int32_t)n;
+        }
+        na = s;
+        for (i = 0; i < n; i++) {
+            int32_t b[3] = {0, 0, 0}, l, r;
+            uint32_t w;
+            if (amp < g) { amp += att; if (amp > g) amp = g; }
+            else if (amp > g) { amp -= rel; if (amp < g) amp = g; }
+            for (w = 0; w < na; w++) {
+                uint32_t ph;
+                k = d_act[w];
+                ph = dv[v].ph[k] += dv[v].st[k];
+                dv[v].ci[k] += dv[v].di[k]; dv[v].cq[k] += dv[v].dq[k];
+                b[d_bus[k]] += ((d_sin[((ph >> 20) + 1024u) & 4095u] * (dv[v].ci[k] >> 8)) >> 15) + ((d_sin[ph >> 20] * (dv[v].cq[k] >> 8)) >> 15);
+            }
+            l = b[1] + ((b[0] * 23170) >> 15); r = b[2] + ((b[0] * 23170) >> 15);
+            l = (l * D_GAIN) >> 8; r = (r * D_GAIN) >> 8;
+            l = l > 60000 ? 60000 : l < -60000 ? -60000 : l; r = r > 60000 ? 60000 : r < -60000 ? -60000 : r;
+            out[2u * i] += (((l * (amp >> 8)) >> 15) * vol) >> 15;
+            out[2u * i + 1u] += (((r * (amp >> 8)) >> 15) * vol) >> 15;
+        }
         voice[v].amp = amp;
     }
-    for (i = 0; i < 2u * n; i++) {
-        int32_t y;
-        uint32_t p = (dpos + (i >> 1)) & 2047u;
-        c = i & 1u;
-        y = dring[c][p]; dring[c][p] = 0;
-        ddc[c] += (y - ddc[c] + 256) >> 9;      /* (a grain is not even around zero: nothing under 14 Hz goes out) */
-        y -= ddc[c];
-        out[i] += (y * D_GAIN) >> 4;
-    }
-    dpos = (dpos + n) & 2047u;
 }
 
 /* ---- engine E, LYR (with two dots over the Y): after the SOMA LYRA-8's plan (not its circuit). Eight voices, each tuned where you like and
