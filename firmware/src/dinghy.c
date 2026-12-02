@@ -398,7 +398,7 @@ static const uint16_t MODEL_MK[NMODEL] = {0, 0, 0, 0, 150, 317, 199, 0};   /* Q8
 static const uint16_t RING_A[NRING] = {32768, 26720, 21788, 17767, 14488, 11814, 9633, 7855, 6405, 5223, 4259, 3473, 2832, 2309, 1883, 1535, 1252, 1021, 833, 679, 554, 451, 368, 300, 245, 200, 163, 133, 108, 88, 72, 59, 48};   /* Q16, a block */
 static const uint16_t RING_G[NRING] = {443, 506, 573, 646, 726, 813, 909, 1014, 1129, 1257, 1397, 1552, 1723, 1912, 2120, 2351, 2607, 2889, 3202, 3548, 3931, 4355, 4824, 5344, 5919, 6556, 7261, 8042, 8906, 9863, 10923, 12097, 13397};   /* Q8 */
 static volatile uint32_t p_cmodel, p_cring, p_cdust, p_cbright, p_csub;
-static struct { uint32_t ph[NMODE], cur[NMODE]; int32_t e[NMODE], nz[NMODE]; uint8_t ck[NMODE]; } cv[NV];   /* (nz: the wind, smoothed once before it moves the level) */
+static struct { uint32_t ph[NMODE], cur[NMODE]; int32_t e[NMODE], nz[NMODE], sk[NMODE]; uint8_t ck[NMODE]; } cv[NV];   /* (nz: the wind, smoothed once before it moves the level) */
 static int32_t cg[3];                           /* DUST, BRIGHT, SUB as they are now (they glide) */
 static uint32_t c_model;                        /* the MODEL that sounds (the knob's, once the fade is through) */
 static int32_t c_fade = 32768;                  /* the modes' level while MODEL changes, Q15 */
@@ -427,7 +427,7 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
         uint32_t ph[NMODE], st[NMODE], strike, pick;
         int32_t amp = voice[v].amp, g = voice[v].gate << 8, e[NMODE], es[NMODE], lv[NMODE], w = 32767, mk = 256;
         if (voice[v].eng != 2u) continue;
-        if (!amp && !g) { for (k = 0; k < NMODE; k++) { cv[v].e[k] = 0; cv[v].nz[k] = 0; cv[v].ck[k] = 0; } continue; }
+        if (!amp && !g) { for (k = 0; k < NMODE; k++) { cv[v].e[k] = 0; cv[v].nz[k] = 0; cv[v].sk[k] = 0; cv[v].ck[k] = 0; } continue; }
         { uint32_t lo = (uint32_t)(((uint64_t)base * MODEL_R[model][0]) >> 16); if (!ab_low || lo < ab_low) ab_low = lo; }
         for (k = 0; k < NOSC; k++) {            /* DRIFT: as the swarm's oscillators wander */
             if (!(rnd() & 127u)) voice[v].tp[k] = (int32_t)(rnd() >> 16) - 32768;
@@ -465,10 +465,21 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
              * times as much goes in, so the mode is as loud */
             cv[v].nz[k] += (int32_t)(((int64_t)(((in * 181) >> 7) - cv[v].nz[k]) * RING_A[ri]) >> 16);
             in = cv[v].nz[k];
-            if (scale_m && cv[v].ck[k]) in = cv[v].nz[k] = 0;   /* (Hijaz: a string that is stopped is not fed: it was kept fluttering by the wind) */
-            if (strike && scale_m) { if (k == pick) in += (int32_t)(((int64_t)((e[k] < 0 || (!e[k] && (rnd() & 1u)) ? -32767 : 32767) * ((gq * 13 * HJ_STRIKE) >> 16)) * cg[0]) >> 15); }   /* (as hard whatever RING: the leveller before the space sees to the sum; the way it swings already, so a strike adds and never turns it over) */
-            else if (strike)
-                in += (int32_t)(((int64_t)((((int32_t)(rnd() >> 16) - 32768) * ((gq * 13) >> 9))) * cg[0]) >> 15);   /* the strike: 6.5 times that, once */
+            if (scale_m && cv[v].ck[k]) in = cv[v].nz[k] = cv[v].sk[k] = 0;   /* (Hijaz: a string that is stopped is not fed: it was kept fluttering by the wind) */
+            if (strike && scale_m) { if (k == pick) cv[v].sk[k] += (int32_t)(((int64_t)((e[k] < 0 || (!e[k] && (rnd() & 1u)) ? -32767 : 32767) * ((gq * 13 * HJ_STRIKE) >> 16)) * cg[0]) >> 15); }   /* (as hard whatever RING: the leveller before the space sees to the sum; the way it swings already, so a strike adds and never turns it over) */
+            else if (strike) {                  /* the strike: 6.5 times that, once; the way the mode swings already (it adds, it never turns it over) */
+                int32_t sv = (int32_t)(rnd() >> 16) - 32768;
+                if ((sv < 0) != (e[k] < 0) && e[k]) sv = -sv;
+                cv[v].sk[k] += (int32_t)(((int64_t)(sv * ((gq * 13) >> 9)) * cg[0]) >> 15);
+            }
+            {                                   /* a strike moves a mode's level over three periods of that mode, not within one block: a
+                                                 * low mode stepped in 6 ms (less than half its swing) is no strike but a thump, spread about 40 Hz */
+                int32_t as = (int32_t)(cv[v].cur[k] / 1536u), dsk;
+                as = as > 32768 ? 32768 : as < 1000 ? 1000 : as;
+                dsk = (int32_t)(((int64_t)cv[v].sk[k] * as) >> 15);
+                cv[v].sk[k] -= dsk;
+                in += dsk;
+            }
             de = ((int64_t)(in - (e[k] >> 8)) * RING_A[ri]) >> 8;
             de += e[k];
             if (de > 16776960) de = 16776960;
@@ -1322,25 +1333,33 @@ static void chorale(int32_t *out, uint32_t n, uint32_t scale)
 
 /* the levellers. A chord, CHORALE, ABYSS on top of a full engine come to two and three times what one note does,
  * and a long SPACE piles its tail on top of that; nothing after has room for it. So where left or right passes the
- * mark, all of it steps back (in 4 ms) and comes back slowly (1.5 s): a hand on the fader. Twice: before the space
+ * mark, all of it steps back (in 20 ms) and comes back slowly (1.5 s): a hand on the fader. Twice: before the space
  * (LIM_T: it cuts off hard at full scale), and at the way out, after the gain (LIM_OUT: 0.8 of full scale).
  * The way out itself is straight up to 0.8 and only rounds what still gets past (a note's first few ms): it used to
  * bend from nothing, and a bell or a cluster through a bend is false notes between its own (measured: 23 dB under
  * a BELL with a long SPACE, most of it under 200 Hz: a growl) */
 #define LIM_T 18000
 #define LIM_OUT 26000
-static uint32_t lim_g = 65536u, lim_go = 65536u;   /* Q16 */
-static void limiter(int32_t *out, uint32_t n, uint32_t *gp, int32_t thr)
+typedef struct { int32_t env; uint32_t g; } lim_t;   /* the level it has seen (it forgets in 1.5 s), the gain now (Q16) */
+static lim_t lim_in = {0, 65536u}, lim_out = {0, 65536u};
+/* The gain is where the loudest moment of the last second and a half would just fit, and it goes there smoothly
+ * (20 ms): it used to drop while the signal was over the mark, sample by sample, and a low note stays over it for
+ * milliseconds a swing, so the gain fell by a third within one swing: a thump about 40 Hz, at every swell of a
+ * loud low sound (BELL, GONG, PLATE, HIJAZ under a wind). What gets past in those 20 ms the way out rounds off */
+static void limiter(int32_t *out, uint32_t n, lim_t *lm, int32_t thr)
 {
-    uint32_t i, g = *gp;
+    uint32_t i, g = lm->g, tg;
+    int32_t pk = 0;
+    for (i = 0; i < 2u * n; i++) { int32_t a = out[i] < 0 ? -out[i] : out[i]; if (a > pk) pk = a; }
+    if (pk > lm->env) lm->env = pk; else lm->env -= (lm->env >> 8) + (lm->env > 0);   /* (a block at a time: 1.5 s) */
+    tg = lm->env > thr ? (uint32_t)(((uint32_t)thr << 14) / ((uint32_t)lm->env >> 2)) : 65536u;   /* thr / env, Q16 */
+    if (tg > 65536u) tg = 65536u;
     for (i = 0; i < n; i++) {
-        int32_t l = (int32_t)(((int64_t)out[2u * i] * g) >> 16), r = (int32_t)(((int64_t)out[2u * i + 1u] * g) >> 16);
-        int32_t m = l < 0 ? -l : l, q = r < 0 ? -r : r;
-        if (q > m) m = q;
-        if (m > thr) g -= g >> 8; else if (g < 65536u) g++;   /* (in small steps: a quick one would be heard as a note of its own under a low tone) */
-        out[2u * i] = l; out[2u * i + 1u] = r;
+        g = (uint32_t)((int32_t)g + (((int32_t)tg - (int32_t)g) >> 10));
+        out[2u * i] = (int32_t)(((int64_t)out[2u * i] * g) >> 16);
+        out[2u * i + 1u] = (int32_t)(((int64_t)out[2u * i + 1u] * g) >> 16);
     }
-    *gp = g;
+    lm->g = g;
 }
 
 #define OUT_GAIN 2
@@ -1390,7 +1409,7 @@ static void app_audio(int32_t *out, uint32_t n)
         if (e != v_eng[v]) {
             v_eng[v] = (uint8_t)e;
             voice[v].amp = 0; voice[v].me = 0; voice[v].mst = 0;
-            for (k = 0; k < NMODE; k++) { cv[v].e[k] = 0; cv[v].nz[k] = 0; cv[v].ck[k] = 0; }
+            for (k = 0; k < NMODE; k++) { cv[v].e[k] = 0; cv[v].nz[k] = 0; cv[v].sk[k] = 0; cv[v].ck[k] = 0; }
             for (k = 0; k < GM; k++) gv[v].y1[k] = gv[v].y2[k] = 0;
             gv[v].pe = gv[v].vs = gv[v].fdc = gv[v].dq = 0; gv[v].pg = -1;
         }
@@ -1515,10 +1534,10 @@ static void app_audio(int32_t *out, uint32_t n)
     abyss(out, n);
     doom(out, n);
     chorale(out, n, scale);
-    limiter(out, n, &lim_g, LIM_T);
+    limiter(out, n, &lim_in, LIM_T);
     fx_process(out, n);
     for (i = 0; i < 2u * n; i++) out[i] *= OUT_GAIN;
-    limiter(out, n, &lim_go, LIM_OUT);
+    limiter(out, n, &lim_out, LIM_OUT);
     for (i = 0; i < 2u * n; i++) out[i] = out_clip(out[i]);
     for (i = 0; i < n && click_left; i++) {     /* the click */
         int32_t s;
