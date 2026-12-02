@@ -1,11 +1,12 @@
 # DRѺNE
 
 **A dark ambient drone synthesizer for the M-VAVE FM-1**, built on [Dinghy](https://github.com/zvenson/dinghy) (GPL-3.0).
-Eight engines (SWARM, LAYERS, RESѺN, CHѺIR, LŸR, NTRѺN, ѺBJECT, FLUCTUS), a reverb that goes from 1.5 s to for ever with FREEZE,
+Nine engines (SWARM, LAYERS, RESѺN, CHѺIR, LŸR, NTRѺN, ѺBJECT, FLUCTUS, GRANUM), a reverb that goes from 1.5 s to for ever with FREEZE,
 ABYSS, DOOM and CHORALE. Work in progress; so far it has only run in the emulator and as a VST3 plugin, not on a real FM-1.
 
 - Try it in the browser: [FM-1 emulator with DRѺNE](https://joakimeriksson.github.io/fm1-emu/?fw=link&package=https://raw.githubusercontent.com/MatejGyarfas/drone-fm1/main/release/drone.fwsc&name=DRONE)
 - The package: [`release/drone.fwsc`](release/drone.fwsc)
+- GRANUM cuts grains from what the other engines play (the idea of a live granulator, as [GrainBrick](https://github.com/ETRNLIAM/GrainBrick) has it; no samples, none of its code)
 - FLUCTUS is made after the drone voice of [FRASIL](https://github.com/styvesgoupil/frasil) by Styves Goupil (its plan: three layers, CHOIR, PARTIALS, BREATH, each wandering by itself; none of its code)
 - The source: `firmware/src/dinghy.c`, `firmware/src/drone_fx.h`; the plugin: `plugin/` (`./dev.sh plugin`)
 

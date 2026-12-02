@@ -1,0 +1,25 @@
+# engine I, GRANUM (PRESETS = enc 6, eight clicks): grains of what the other engines play.
+# (it wakes with HOLD on: a tap latches) a note in CHOIR, left sounding
+200 enc 6 3
+1000 keys 0x80
+1300 keys 0
+# then GRANUM over it: GRAIN, DENSITY, SPRAY, SCALE; SOURCE on MORE; SCAN, REVERSE, SHAPE, LOCK on ENV
+4000 enc 6 5
+5000 keys 0x80
+5300 keys 0
+6000 shot
+9000 enc 5 16
+9100 enc 2 -6
+12000 btn 4
+12100 enc 3 8
+12200 enc 5 1
+12300 shot
+12400 btn 4
+# its own tone
+15000 btn 6
+15100 enc 2 1
+15200 shot
+15300 btn 6
+19000 btn 10
+23000 enc 6 -8
+24000 end
