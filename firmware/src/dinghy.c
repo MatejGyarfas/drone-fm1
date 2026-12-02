@@ -1339,9 +1339,10 @@ static void chorale(int32_t *out, uint32_t n, uint32_t scale)
  * bend from nothing, and a bell or a cluster through a bend is false notes between its own (measured: 23 dB under
  * a BELL with a long SPACE, most of it under 200 Hz: a growl) */
 #define LIM_T 18000
-#define LIM_OUT 26000
-typedef struct { int32_t env; uint32_t g; } lim_t;   /* the level it has seen (it forgets in 1.5 s), the gain now (Q16) */
-static lim_t lim_in = {0, 65536u}, lim_out = {0, 65536u};
+#define LIM_OUT 23600                           /* (0.9 dB under where the way out begins to round) */
+#define LIM_HOLD 172u                           /* blocks: 1 s */
+typedef struct { int32_t env; uint32_t g, hold; } lim_t;   /* the level it has seen (held 1 s, then it forgets in 1.5 s), the gain now (Q16) */
+static lim_t lim_in = {0, 65536u, 0}, lim_out = {0, 65536u, 0};
 /* The gain is where the loudest moment of the last second and a half would just fit, and it goes there smoothly
  * (20 ms): it used to drop while the signal was over the mark, sample by sample, and a low note stays over it for
  * milliseconds a swing, so the gain fell by a third within one swing: a thump about 40 Hz, at every swell of a
@@ -1351,7 +1352,14 @@ static void limiter(int32_t *out, uint32_t n, lim_t *lm, int32_t thr)
     uint32_t i, g = lm->g, tg;
     int32_t pk = 0;
     for (i = 0; i < 2u * n; i++) { int32_t a = out[i] < 0 ? -out[i] : out[i]; if (a > pk) pk = a; }
-    if (pk > lm->env) lm->env = pk; else lm->env -= (lm->env >> 8) + (lm->env > 0);   /* (a block at a time: 1.5 s) */
+    /* It used to begin forgetting at once, so the gain crept up between the crests of a sound that stays loud (a
+     * long RING: degrees beating against each other, a crest every so often), and every crest a little over the
+     * last went out before the gain was down: rounded at the way out, one swing at a time, 156 times a minute with
+     * HIJAZ at RING 32 (a crackle). Now the level stands for a second after any crest that comes near it */
+    if (pk > lm->env) lm->env = pk;
+    if (pk >= lm->env - (lm->env >> 3)) lm->hold = LIM_HOLD;
+    else if (lm->hold) lm->hold--;
+    else lm->env -= (lm->env >> 8) + (lm->env > 0);   /* (a block at a time: 1.5 s) */
     tg = lm->env > thr ? (uint32_t)(((uint32_t)thr << 14) / ((uint32_t)lm->env >> 2)) : 65536u;   /* thr / env, Q16 */
     if (tg > 65536u) tg = 65536u;
     for (i = 0; i < n; i++) {
