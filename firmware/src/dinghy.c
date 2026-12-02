@@ -459,7 +459,8 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
             cv[v].cur[k] = amp && !snap ? cv[v].cur[k] + (uint32_t)((int32_t)((uint32_t)t - cv[v].cur[k]) >> 3) : (uint32_t)t;
             st[k] = cv[v].cur[k]; ph[k] = cv[v].ph[k]; e[k] = cv[v].e[k];
             in = (int32_t)(((int64_t)(((int32_t)(rnd() >> 16) - 32768) * gq >> 8) * (32768 - cg[0])) >> 15);   /* the noise: as loud whatever RING */
-            if (strike && scale_m) { if (k == pick) in += (int32_t)(((int64_t)((rnd() & 1u ? 32767 : -32767) * ((gq * 13 * HJ_STRIKE) >> 16)) * cg[0]) >> 15); }   /* (as hard whatever RING: the leveller before the space sees to the sum) */
+            if (scale_m && cv[v].ck[k]) in = 0;   /* (Hijaz: a string that is stopped is not fed: it was kept fluttering by the wind) */
+            if (strike && scale_m) { if (k == pick) in += (int32_t)(((int64_t)((e[k] < 0 || (!e[k] && (rnd() & 1u)) ? -32767 : 32767) * ((gq * 13 * HJ_STRIKE) >> 16)) * cg[0]) >> 15); }   /* (as hard whatever RING: the leveller before the space sees to the sum; the way it swings already, so a strike adds and never turns it over) */
             else if (strike)
                 in += (int32_t)(((int64_t)((((int32_t)(rnd() >> 16) - 32768) * ((gq * 13) >> 9))) * cg[0]) >> 15);   /* the strike: 6.5 times that, once */
             de = ((int64_t)(in - (e[k] >> 8)) * RING_A[ri]) >> 8;
@@ -1313,33 +1314,38 @@ static void chorale(int32_t *out, uint32_t n, uint32_t scale)
     }
 }
 
-/* the leveller, before the space: a chord, CHORALE, ABYSS on top of a full engine come to two and three times what
- * one note does, and what follows has no room for that (the space cuts off at full scale, the way out bends from
- * half of it). So when left or right passes LIM_T, all of it steps back (in 2 ms) and comes back slowly (1.5 s):
- * a hand on the fader, no clipping. One note of any engine stays under LIM_T: untouched */
+/* the levellers. A chord, CHORALE, ABYSS on top of a full engine come to two and three times what one note does,
+ * and a long SPACE piles its tail on top of that; nothing after has room for it. So where left or right passes the
+ * mark, all of it steps back (in 4 ms) and comes back slowly (1.5 s): a hand on the fader. Twice: before the space
+ * (LIM_T: it cuts off hard at full scale), and at the way out, after the gain (LIM_OUT: 0.8 of full scale).
+ * The way out itself is straight up to 0.8 and only rounds what still gets past (a note's first few ms): it used to
+ * bend from nothing, and a bell or a cluster through a bend is false notes between its own (measured: 23 dB under
+ * a BELL with a long SPACE, most of it under 200 Hz: a growl) */
 #define LIM_T 18000
-static uint32_t lim_g = 65536u;                 /* Q16 */
-static void limiter(int32_t *out, uint32_t n)
+#define LIM_OUT 26000
+static uint32_t lim_g = 65536u, lim_go = 65536u;   /* Q16 */
+static void limiter(int32_t *out, uint32_t n, uint32_t *gp, int32_t thr)
 {
-    uint32_t i, g = lim_g;
+    uint32_t i, g = *gp;
     for (i = 0; i < n; i++) {
         int32_t l = (int32_t)(((int64_t)out[2u * i] * g) >> 16), r = (int32_t)(((int64_t)out[2u * i + 1u] * g) >> 16);
         int32_t m = l < 0 ? -l : l, q = r < 0 ? -r : r;
         if (q > m) m = q;
-        if (m > LIM_T) g -= g >> 7; else if (g < 65536u) g++;
+        if (m > thr) g -= g >> 8; else if (g < 65536u) g++;   /* (in small steps: a quick one would be heard as a note of its own under a low tone) */
         out[2u * i] = l; out[2u * i + 1u] = r;
     }
-    lim_g = g;
+    *gp = g;
 }
 
 #define OUT_GAIN 2
-static inline int32_t out_clip(int32_t x)
+static inline int32_t out_clip(int32_t x)       /* straight to 0.8 of full scale; from there to 1.2 it rounds off to full scale (no corner), flat above */
 {
-    int32_t x3;
-    if (x > 49150) return 32767;
-    if (x < -49150) return -32767;
-    x3 = (int32_t)(((int64_t)((x * (int64_t)x) >> 15) * x) >> 15);
-    return x - (int32_t)(((int64_t)x3 * 4855) >> 15);
+    int32_t a = x < 0 ? -x : x, t;
+    if (a <= 26214) return x;
+    if (a >= 39320) return x < 0 ? -32767 : 32767;
+    t = a - 26214;                              /* 0 .. 13106 */
+    a = 26214 + t - (t * t) / 26212;   /* (a parabola: slope 1 where it starts, 0 where it ends) */
+    return x < 0 ? -a : a;
 }
 
 static void app_audio(int32_t *out, uint32_t n)
@@ -1503,9 +1509,11 @@ static void app_audio(int32_t *out, uint32_t n)
     abyss(out, n);
     doom(out, n);
     chorale(out, n, scale);
-    limiter(out, n);
+    limiter(out, n, &lim_g, LIM_T);
     fx_process(out, n);
-    for (i = 0; i < 2u * n; i++) out[i] = out_clip(out[i] * OUT_GAIN);
+    for (i = 0; i < 2u * n; i++) out[i] *= OUT_GAIN;
+    limiter(out, n, &lim_go, LIM_OUT);
+    for (i = 0; i < 2u * n; i++) out[i] = out_clip(out[i]);
     for (i = 0; i < n && click_left; i++) {     /* the click */
         int32_t s;
         if (click_wait) { click_wait--; continue; }
