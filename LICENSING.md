@@ -25,6 +25,9 @@ complete source under the same licence too.
 | Terminus font 8x16 (ter-u16n): Dinghy's screen font, no longer in DRONE's image | SIL OFL 1.1 | `assets/fonts/Terminus-LICENSE.txt` |
 | JieLi AC79 SDK: `uboot.boot`, `cfg_tool.bin`, `eq_cfg_hw.bin` are read from your SDK checkout at build time and placed in the package; no SDK files are in this tree | Apache-2.0 | <https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK> |
 
+Engine H (FLUCTUS) follows the plan of the drone voice in FRASIL (Copyright (C) 2026 Styves Goupil, MPL-2.0,
+<https://github.com/styvesgoupil/frasil>): its layers and what wanders in them. No code of FRASIL's is in this tree.
+
 ## The logo
 
 `assets/logo.svg` / `logo.png` carry the designburg signet: Copyright (C) designburg, all rights reserved, not under

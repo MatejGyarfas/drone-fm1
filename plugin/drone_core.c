@@ -77,6 +77,7 @@ static uint8_t *plug_field(int id, uint32_t *count)    /* the setting a paramete
         case 3: { uint8_t *f[4] = {&set.dvowel, &set.dchoir, &set.dbreath, &set.dmove}; const uint32_t c[4] = {33, NAMT, NAMT, NAMT}; *count = c[k]; return f[k]; }
         case 4: { uint8_t *f[4] = {&set.esharp, &set.efm, &set.etime, &set.efb}; return f[k]; }
         case 5: { uint8_t *f[4] = {&set.fshape, &set.fdet, &set.fcut, &set.fres}; const uint32_t c[4] = {33, NAMT, 33, NAMT}; *count = c[k]; return f[k]; }
+        case 7: { uint8_t *f[4] = {&set.hch, &set.hpa, &set.hbr, &set.hmo}; return f[k]; }
         default: { uint8_t *f[4] = {&set.gbody, &set.gexc, &set.gpress, &set.gdamp}; const uint32_t c[4] = {NBODY, NAMT, NAMT, NAMT}; *count = c[k]; return f[k]; }
         }
     case DRONE_P_MORE1:
@@ -87,6 +88,7 @@ static uint8_t *plug_field(int id, uint32_t *count)    /* the setting a paramete
         case 3: return &set.dthroat;
         case 4: return &set.esrc;
         case 5: *count = 7; return &set.fint;
+        case 7: return &set.htim;
         default: return &set.gscale;
         }
     case DRONE_P_DRIFT: return &set.drift;

@@ -1,0 +1,27 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine H, FLUCTUS (PRESETS = enc 6, seven clicks): CHOIR, PARTIAL, BREATH, MOTION; TIMBRE on MORE; DETUNE, STRETCH, GLASS, TIDE on ENV
+200 enc 6 7
+1000 keys 0x80
+5000 shot
+# the choir alone, wide
+6000 enc 3 -16
+6100 enc 4 -16
+6200 btn 4
+6300 enc 2 8
+6400 shot
+6500 btn 4
+10000 enc 2 -16
+# the breath alone, glass
+10100 enc 4 16
+10200 btn 4
+10300 enc 4 8
+10400 btn 4
+14000 btn 6
+14100 enc 2 8
+14200 shot
+14300 btn 6
+15000 keys 0x2092
+19000 keys 0
+23000 enc 6 -7
+24000 end
