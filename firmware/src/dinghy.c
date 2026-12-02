@@ -1697,6 +1697,7 @@ static char *put_bpm(char *p, uint32_t bpm10)
     return put(p, " BPM");
 }
 
+static uint16_t g_stripe = RGB(229, 53, 43);    /* the stripe by the name: red, and breathing while this engine sounds */
 static uint8_t g_engs, g_full;                  /* the engines that sound (bit e), and: a note just found no voice free */
 static uint8_t g_touch = 255, g_hold, g_page, g_esel; /* (g_page: 2 = the MORE page) */           /* the knob turned last (KNOB 1..4: 0..3); HOLD and the octave, for the bar */
 static int8_t g_oct;
@@ -1751,13 +1752,13 @@ static void draw_bar(void)                      /* the top: the engine, what it 
     { uint32_t j; for (j = 0; nm[j] && j < 11u; j++) nb[j] = nm[j] == 'O' ? '`' : nm[j] == 'Y' && set.eng == 4u ? '^' : nm[j]; nb[j] = 0; }   /* every O in an engine's name is the round omega, LYR's Y has its dots: glyphs of their own (tools/gen_font.py) */
     /* a red stripe, the name large beside it */
     if (pa) {
-        cv_rect(12, 7, 6, 10, C_ACC);
+        cv_rect(12, 7, 6, 10, g_stripe);
         xe = cv_text(24, 4, &FONT_S, nb, C_TXT);
         cv_text(xe + 8, 4, &FONT_S, pg, C_ACC);
         cv_rect(12, 42, 216, 1, C_TRK);
     }
     else {
-    cv_rect(12, 6, 4, 40, C_ACC);
+    cv_rect(12, 6, 4, 40, g_stripe);
     xe = cv_text(24, 2, &FONT_L, nb, C_TXT);
     cv_text(xe + 8, 9, &FONT_S, pg, C_ACC);
     }
@@ -1797,15 +1798,20 @@ static void draw_bar(void)                      /* the top: the engine, what it 
     cv_text_at(128, pa ? 4 : 9, 100, &FONT_S, s, C_OFF, 2);
     if (g_hold) cv_text_at(96, pa ? 4 : 9, 124 - text_w(&FONT_S, s), &FONT_S, "HOLD", C_ACC, 2);   /* (left of the figure, a space between) */
     if (g_full) cv_text_at(128, pa ? 22 : 34, 100, &FONT_S, "FULL", C_ACC, 2);   /* all four voices are held: the note did not sound */
-    else if (g_engs & ~(1u << set.eng)) {       /* more than this engine sounds: which (this one's letter bright) */
-        int32_t x = 228;
-        uint32_t e;
-        for (e = NENG; e-- > 0u;) if (g_engs >> e & 1u) {
-            s[0] = (char)('A' + e); s[1] = 0;
-            x -= text_w(&FONT_S, s);
-            cv_text(x, pa ? 22 : 34, &FONT_S, s, e == set.eng ? C_TXT : C_OFF);
-            x -= 5;
+    else if (g_engs & ~(1u << set.eng)) {       /* other engines sound under this one: their names (this one's stripe says its own) */
+        int32_t x = 228, w, y = pa ? 22 : 34;
+        uint32_t e, more = 0, j;
+        for (e = NENG; e-- > 0u;) if ((g_engs >> e & 1u) && e != set.eng) {
+            const char *en = ENG_NAME[e] + 2;
+            for (j = 0; en[j] && j < 11u; j++) nb[j] = en[j] == 'O' ? '`' : en[j] == 'Y' && e == 4u ? '^' : en[j];
+            nb[j] = 0;
+            w = text_w(&FONT_S, nb);
+            if (x - w < 136) { more++; continue; }   /* (no room: counted) */
+            x -= w;
+            cv_text(x, y, &FONT_S, nb, C_OFF);
+            x -= 7;
         }
+        if (more) { s[0] = '+'; s[1] = (char)('0' + more); s[2] = 0; cv_text(x - text_w(&FONT_S, s), y, &FONT_S, s, C_OFF); }
     }
     cv_blit(0, 0);
 }
@@ -1949,12 +1955,18 @@ static void draw_fx(uint32_t freeze)            /* SELECT and ALGORITHM, as bars
     cv_blit(0, 156);
 }
 
-static void draw_keys(uint32_t lit)             /* bit k: key k sounds; the 27 keys in a row, the black ones short */
+static void draw_keys(uint32_t lit, uint32_t oth, uint32_t edge)   /* the 27 keys in a row, the black ones short. lit: this engine's notes
+                                                 * (red); oth: other engines' (white); edge: this engine sounds below (1) or above (2) these keys */
 {
     uint32_t k;
+    int32_t j;
     cv_begin(240, 18, C_BLACK);
     for (k = 0; k < 27u; k++)
-        cv_rect(12 + (int32_t)k * 8, 0, 7, black(KEY0 + k) ? 10 : 16, lit >> k & 1u ? C_ACC : black(KEY0 + k) ? C_TRK : C_OFF);
+        cv_rect(12 + (int32_t)k * 8, 0, 7, black(KEY0 + k) ? 10 : 16, lit >> k & 1u ? C_ACC : oth >> k & 1u ? C_TXT : black(KEY0 + k) ? C_TRK : C_OFF);
+    for (j = 0; j < 5; j++) {                   /* an arrow at the side: it sounds over there */
+        if (edge & 1u) cv_rect(3 + j, 8 - j, 1, 1 + 2 * j, C_ACC);
+        if (edge & 2u) cv_rect(236 - j, 8 - j, 1, 1 + 2 * j, C_ACC);
+    }
     cv_blit(0, 210);
 }
 
@@ -2009,7 +2021,7 @@ static volatile uint32_t plug_dirty;
 #endif
 static void app_main(void)
 {
-    uint32_t prev = 0, k, t_change = 0, dirty = 0, lit_drawn = ~0u, status_drawn = ~0u;
+    uint32_t prev = 0, k, t_change = 0, dirty = 0, lit_drawn = ~0u, oth_drawn = 0, status_drawn = ~0u;
     uint32_t midi_drawn = ~0u, page = 0, page_drawn = ~0u;   /* page: 0 the keyboard, 1 GLOBAL */
     uint8_t held[27] = {255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};   /* the note each key plays (NO_NOTE, as now with HOLD on: none to stop when it is let go) */
     uint32_t full_seen = 0, full_t = 0, full_on = 0;
@@ -2033,7 +2045,7 @@ static void app_main(void)
     draw_head();
 
     for (;;) {
-        uint32_t keys, down, up, rel, b, lit = 0, st;
+        uint32_t keys, down, up, rel, b, lit = 0, oth = 0, edge = 0, st;
         int32_t oct = (int8_t)set.oct, e;
         uint32_t base = (uint32_t)((int32_t)KEY0 + 12 * (set.eng == 4u ? 0 : oct));   /* (LYRA: the keys are sensors, whatever the octave) */
         if (mirror_poll()) {                    /* FM-1 Mirror opened (or rows were lost): everything drawn again */
@@ -2283,9 +2295,13 @@ static void app_main(void)
 
         oct = (int8_t)set.oct;
         base = (uint32_t)((int32_t)KEY0 + 12 * (set.eng == 4u ? 0 : oct));   /* (LYRA: the keys are sensors, whatever the octave) */
-        for (k = 0; k < NV; k++)                /* what sounds, on the keys of this octave */
-            if (voice[k].gate && voice[k].note >= base && voice[k].note < base + 27u)
-                lit |= 1u << (voice[k].note - base);
+        for (k = 0; k < NV; k++) {              /* what sounds, on the keys of this octave: this engine's, the others' */
+            uint32_t in = voice[k].note >= base && voice[k].note < base + 27u;
+            if (!voice[k].gate) continue;
+            if (voice[k].eng != set.eng) { if (in) oth |= 1u << (voice[k].note - base); }
+            else if (in) lit |= 1u << (voice[k].note - base);
+            else edge |= voice[k].note < base ? 1u : 2u;
+        }
         for (k = 0; k < NE; k++) p_etune[k] = (int32_t)set.etune[k] * 512 + oct * 49152;   /* (the octave moves all eight) */
         if (set.eng == 4u)
             for (k = 0; k < 27u; k++)
@@ -2326,7 +2342,7 @@ static void app_main(void)
             else { lcd_fill(0, 44, 240, 196, C_BLACK); draw_params(); lit_drawn = fx_drawn = midi_drawn = ~0u; }   /* (from 44: a second page's rows begin there, the first page's bar ends at 52) */
         }
         if (page != 1u) {                       /* redraw only what changed */
-            if (lit != lit_drawn) { lit_drawn = lit; draw_keys(lit); }
+            if (lit != lit_drawn || (oth | edge << 27) != oth_drawn) { lit_drawn = lit; oth_drawn = oth | edge << 27; draw_keys(lit, oth, edge); }
             if ((st = set.space | (uint32_t)set.dark << 8 | freeze << 16 | (uint32_t)set.size << 17 | (uint32_t)set.att << 21 | (uint32_t)set.rel << 25 | page << 29) != fx_drawn || (set.doom | g_fxheld << 8 | (uint32_t)set.edrive << 9 | (uint32_t)set.eng << 14 | (uint32_t)set.fdrive << 18) != fx_drawn2) { fx_drawn = st; fx_drawn2 = set.doom | g_fxheld << 8 | (uint32_t)set.edrive << 9 | (uint32_t)set.eng << 14 | (uint32_t)set.fdrive << 18; draw_fx(freeze); }
         }
         {                                       /* which engines sound; a note that found no voice: FULL for a second */
@@ -2336,6 +2352,14 @@ static void app_main(void)
             if (full_on && fm1_ms - full_t > 1000u) full_on = 0;
             g_engs = (uint8_t)em; g_full = (uint8_t)full_on;
             if ((st = (uint32_t)(oct + 3) | (uint32_t)set.ch << 4 | hold << 12 | em << 13 | full_on << 20 | (uint32_t)set.eng << 21) != status_drawn) { status_drawn = st; draw_status(oct, set.ch, hold); }
+            {                                   /* the stripe by the name breathes while this engine sounds (2.4 s, down to a third) */
+                uint32_t l = em >> set.eng & 1u ? 84u + (((uint32_t)(sine(fm1_ms * 1789569u) + 32767) * 172u) >> 16) : 256u;
+                uint16_t c = RGB((229u * l) >> 8, (53u * l) >> 8, (43u * l) >> 8);
+                if (c != g_stripe) {
+                    g_stripe = c;
+                    if (PG_A) lcd_fill(12, 7, 6, 10, c); else lcd_fill(12, 6, 4, 40, c);
+                }
+            }
         }
         idle_ok = 0;
 
