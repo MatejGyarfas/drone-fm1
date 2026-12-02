@@ -386,6 +386,8 @@ static const uint32_t MODEL_R[NMODEL][NMODE] = {   /* Q16 */
     {32768, 65536, 77529, 98697, 131072, 164758, 174457, 197329},
     {65536, 86508, 112067, 136970, 169083, 205128, 245105, 289014},
     {65536, 69905, 81920, 87381, 98304, 104858, 116508, 131072}};
+#define HJ_PM 41730                             /* the push at BRIGHT 16, of 2^14 a unit of sine: 2.6 radians */
+#define HJ_STRIKE 256u                          /* a strike's level, Q8 */
 #define HJ_CHOKE 40u                            /* blocks: 0.23 s */
 #define HJ_CHOKE_RI 6u
 /* PLATE, BELL and GONG keep all eight modes close over the note (to 3.5, 3 and 4.4 times it; a BAR's go to 32), so a
@@ -405,13 +407,17 @@ static uint32_t ab_low;                         /* the lowest mode sounding (a p
 static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int32_t att, int32_t rel, int32_t drift)
 {
     uint32_t v, i, k, model, ring = p_cring > 32u ? 32u : p_cring, scale_m, snap = 0;
-    int32_t slope, f0 = c_fade, fs;
+    int32_t slope, f0 = c_fade, fs, hjk;
     /* MODEL turned: the modes do not slide to where the new body has them (a swoop, and a jump in level): they are
      * faded out (60 ms), put where they belong, and come back (120 ms). SUB sounds through it */
     if (p_cmodel % NMODEL != c_model) { c_fade -= 3277; if (c_fade <= 0) { c_fade = 0; c_model = p_cmodel % NMODEL; snap = 1; } }
     else if (c_fade < 32768) { c_fade += 1638; if (c_fade > 32768) c_fade = 32768; }
     fs = (c_fade - f0) / (int32_t)n;
     model = c_model; scale_m = model == NMODEL - 1u;
+    /* Hijaz is a scale, not a body: its eight are degrees within an octave, pure sines, so there is nothing over
+     * 300 Hz of a low note and BRIGHT had nothing to bring out. BRIGHT gives each degree its overtones instead (it
+     * modulates its own phase, to 2.6 radians: from a sine to something plucked); at 0 it is as pure as it was */
+    hjk = scale_m ? ((cg[1] - 11469) * HJ_PM) >> 14 : 0;
     cg[0] += ((int32_t)(p_cdust * 2048u) - cg[0]) / 4;
     cg[1] += ((int32_t)(11469u + p_cbright * 1331u) - cg[1]) / 4;   /* each mode so much of the one below: 0.35 .. 1 */
     cg[2] += ((int32_t)(p_csub * 2048u) - cg[2]) / 4;
@@ -453,7 +459,7 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
             cv[v].cur[k] = amp && !snap ? cv[v].cur[k] + (uint32_t)((int32_t)((uint32_t)t - cv[v].cur[k]) >> 3) : (uint32_t)t;
             st[k] = cv[v].cur[k]; ph[k] = cv[v].ph[k]; e[k] = cv[v].e[k];
             in = (int32_t)(((int64_t)(((int32_t)(rnd() >> 16) - 32768) * gq >> 8) * (32768 - cg[0])) >> 15);   /* the noise: as loud whatever RING */
-            if (strike && scale_m) { if (k == pick) in += (int32_t)(((int64_t)((rnd() & 1u ? 32767 : -32767) * ((gq * 13 * (ring > 9u ? 2304u / ring : 256u)) >> 16)) * cg[0]) >> 15); }   /* (a long ring: the strikes pile up, so each is less: it stays about as loud as at 9) */
+            if (strike && scale_m) { if (k == pick) in += (int32_t)(((int64_t)((rnd() & 1u ? 32767 : -32767) * ((gq * 13 * HJ_STRIKE) >> 16)) * cg[0]) >> 15); }   /* (as hard whatever RING: the leveller before the space sees to the sum) */
             else if (strike)
                 in += (int32_t)(((int64_t)((((int32_t)(rnd() >> 16) - 32768) * ((gq * 13) >> 9))) * cg[0]) >> 15);   /* the strike: 6.5 times that, once */
             de = ((int64_t)(in - (e[k] >> 8)) * RING_A[ri]) >> 8;
@@ -470,7 +476,9 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
             for (k = 0; k < NMODE; k++) {
                 ph[k] += st[k];
                 e[k] += es[k];
-                s = (((sine(ph[k]) * (e[k] >> 8)) >> 15) * lv[k]) >> 15;
+                s = sine(ph[k]);
+                if (hjk) s = sine(ph[k] + (uint32_t)(s * hjk));   /* (Hijaz, BRIGHT: each degree pushed by itself: its overtones come) */
+                s = (((s * (e[k] >> 8)) >> 15) * lv[k]) >> 15;
                 if (k & 1u) r += s; else l += s;
             }
             s = l; l = (3 * l + r) >> 2; r = (3 * r + s) >> 2;   /* the modes by turns left and right, a quarter into the other */
