@@ -530,7 +530,7 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
  * GHOST: one more an octave up, falsetto: a small throat, soft, never loud */
 #define DNC 76u                                 /* bands a note: 32 at it, 8 below, 3 x 10 HARMONY, 6 GHOST */
 #define DEN 128u                                /* the throat's curve: every 48 Hz to 6 kHz */
-#define D_GAIN 300                              /* Q8: as loud as the other engines */
+#define D_GAIN 250                              /* Q8: as loud as the other engines */
 static const uint16_t VOWEL_F[5][4] = {{350, 600, 2400, 2675}, {400, 750, 2400, 2600}, {600, 1040, 2250, 2450},
                                        {400, 1620, 2400, 2800}, {250, 1750, 2600, 3050}};   /* U O A E I (a bass's) */
 static const uint16_t VOWEL_A[5][4] = {{32767, 3277, 823, 1305}, {32767, 9235, 2920, 3277}, {32767, 14637, 11627, 11627},
@@ -551,6 +551,7 @@ static struct {
 } dv[NV];
 static int32_t d_a[DNC];
 static int16_t d_sin[4096];                     /* a turn of sine: two looked up a band a sample (made once, from sine()) */
+static int32_t d_nrm = 32768;                   /* a chord is no louder than a note (see engine_d) */
 static uint8_t d_act[DNC], d_bus[DNC];          /* (d_bus: where each band sits: 0 the middle, 1 left, 2 right) */
 static uint32_t dhc[NV][3];                     /* HARMONY: where each is over the note (Q16), and where he goes */
 static uint8_t dht[NV][3] = {{4, 2, 7}, {4, 2, 7}, {4, 2, 7}, {4, 2, 7}};
@@ -580,9 +581,21 @@ static void d_curve(uint32_t cnt)               /* the next cnt points of the th
 
 static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int32_t att, int32_t rel, int32_t drift)
 {
-    uint32_t v, i, k, s;
-    int32_t choir, swell, harm, ghost, relw, thr;
+    uint32_t v, i, k, s, pw = 0;
+    int32_t choir, swell, harm, ghost, relw, thr, n0 = d_nrm, ns;
     if (n > 256u) n = 256u;
+    /* A choir's level wavers by itself (every band comes and goes), and four notes of it lay 4 dB over what the way out
+     * holds, so the leveller there was at it all the time: heard, a hand that never leaves the fader. A chord is now
+     * made no louder than one note here, by how many sing (the sum of what each note and its sections give, in power):
+     * that does not follow the crests, it only knows how many there are */
+    for (v = 0; v < NV; v++) if (voice[v].eng == 3u && (voice[v].amp || voice[v].gate)) {
+        uint32_t a = (uint32_t)(voice[v].amp >> 8) * 1024u / 11430u, e = 1024u;   /* (a key at full velocity is 11430: a, Q10, is of that) */
+        for (s = 0; s < 3u; s++) { int32_t l = ((dg[2] - (int32_t)s * 10240) * 8) / 3; l = l < 0 ? 0 : l > 32768 ? 32768 : l; e += (uint32_t)((l >> 5) * (l >> 5)) / 3260u; }   /* HARMONY: each to 0.7, of the note's 1.56 */
+        e += (uint32_t)((dg[3] >> 5) * (dg[3] >> 5)) / 7890u;        /* GHOST: to 0.45 */
+        pw += (a * a >> 10) * e >> 10;
+    }
+    { int32_t t = (int32_t)(1048576u / (g_isqrt(pw < 1024u ? 1024u : pw) | 1u)); d_nrm += (t - d_nrm) >> 3; }
+    ns = (d_nrm - n0) / (int32_t)n;
     dg[0] += ((int32_t)(p_dchoir * 2048u) - dg[0]) / 4;
     dg[1] += ((int32_t)(p_dswell * 2048u) - dg[1]) / 4;
     dg[2] += ((int32_t)(p_dharm * 2048u) - dg[2]) / 4;
@@ -707,7 +720,7 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
                 b[d_bus[k]] += ((d_sin[((ph >> 20) + 1024u) & 4095u] * (dv[v].ci[k] >> 8)) >> 15) + ((d_sin[ph >> 20] * (dv[v].cq[k] >> 8)) >> 15);
             }
             l = b[1] + ((b[0] * 23170) >> 15); r = b[2] + ((b[0] * 23170) >> 15);
-            l = (l * D_GAIN) >> 8; r = (r * D_GAIN) >> 8;
+            { int32_t gn = (D_GAIN * ((n0 + ns * (int32_t)i) >> 4)) >> 11; l = (l * gn) >> 8; r = (r * gn) >> 8; }
             l = l > 60000 ? 60000 : l < -60000 ? -60000 : l; r = r > 60000 ? 60000 : r < -60000 ? -60000 : r;
             out[2u * i] += (((l * (amp >> 8)) >> 15) * vol) >> 15;
             out[2u * i + 1u] += (((r * (amp >> 8)) >> 15) * vol) >> 15;
