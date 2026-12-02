@@ -3,6 +3,9 @@
 # engine C, resonating metal (PRESETS = enc 6, two clicks): a note held in A goes on in C; MODEL, RING, DUST, BRIGHT
 200 keys 0x80
 2000 enc 6 2
+# (a note stays in the engine it was started in: played again, it is the new one's)
+2030 keys 0
+2060 keys 0x80
 6000 shot
 # strikes only, a long ring
 7000 enc 4 12

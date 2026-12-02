@@ -1,0 +1,31 @@
+# layering: a drone of two notes in SWARM (HOLD is on), then RESON on top, then LYR under it all; a fifth note is refused
+300 keys 0x80
+400 keys 0
+600 keys 0x4000
+700 keys 0
+3000 shot
+3100 enc 6 2
+3300 keys 0x80000
+3400 keys 0
+3600 keys 0x200000
+3700 keys 0
+6000 shot
+6100 keys 0x1
+6200 keys 0
+6400 shot
+8000 shot
+8100 enc 6 2
+8300 keys 0x1
+8400 keys 0
+8600 keys 0x4
+8700 keys 0
+11000 shot
+11100 enc 6 -4
+11300 shot
+11400 keys 0x80
+11500 keys 0
+14000 shot
+14100 btndown 10
+15000 btnup 10
+18000 shot
+19000 end

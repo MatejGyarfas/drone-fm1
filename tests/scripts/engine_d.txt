@@ -4,6 +4,9 @@
 # the VOICES page (ENV = btn 4): HARMONY, GHOST
 200 keys 0x80
 2000 enc 6 3
+# (a note stays in the engine it was started in: played again, it is the new one's)
+2030 keys 0
+2060 keys 0x80
 6000 shot
 7000 enc 2 12
 7100 enc 4 10

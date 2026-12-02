@@ -54,6 +54,7 @@ static struct {
     int32_t amp;                                /* the level now, Q15 << 8: glides to gate, no clicks */
     uint32_t age;
     uint8_t note;
+    uint8_t eng;                                /* the engine it was started in: it stays there (PRESETS is for the notes to come) */
     uint32_t ph[NOSC], cur[NOSC];               /* each oscillator: its phase, its step now (it glides to where SPREAD says) */
     int32_t last[NOSC];                         /* what it gave last frame: its neighbour's modulator (WARP) */
     int32_t wp[NOSC], wa[NOSC], tp[NOSC], ta[NOSC];   /* DRIFT: pitch and level wander, Q15, and where they head */
@@ -177,8 +178,10 @@ static void all_off(void);
 #define NENG 7u
 static const char *const ENG_NAME[NENG] = {"A SWARM", "B LAYERS", "C RESON", "D CHOIR", "E LYR", "F NTRON", "G OBJECT"};   /* (E: drawn with two dots over its Y) */
 static volatile uint32_t p_engine, p_bsub, p_bbed, p_bair, p_bmetal, p_btone;
-static uint32_t eng_cur;                        /* the engine that plays (PRESETS fades one out, the other in) */
-static int32_t eng_gain = 32768, bg[4];
+static uint32_t eng_on;                         /* bit e: engine e has a voice sounding (the ISR's) */
+static uint8_t v_eng[NV];                       /* the engine each voice was in last block: one that changes hands starts clean */
+static volatile uint32_t full_hit;              /* counts the notes that found no voice free */
+static int32_t bg[4];
 static int32_t bbuf[512], bt_cur, bf_lo[2], bf_bd[2], bl_lo[2], bl_bd[2], b2_lo[2], b2_bd[2];   /* the bed on its own, for BOW's body */
 static const uint32_t METAL_R[3] = {180880, 354157, 585433};   /* Q16 */
 
@@ -228,6 +231,7 @@ static void engine_b(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
         int32_t amp = voice[v].amp, g = voice[v].gate << 8, fb[NOSC], oa[NOSC], ma[3], sl, ag, me, pl, pr;
         int32_t nlo[2], nbd[2], lfb[4];
         uint32_t lph[4], lst[4];
+        if (voice[v].eng != 1u) continue;
         if (!amp && !g) { voice[v].me = 0; voice[v].mst = 0; continue; }
         for (k = 0; k < NOSC; k++) {            /* BED: as the swarm's oscillators wander */
             uint32_t t = base;
@@ -408,6 +412,7 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
         uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16), sph = voice[v].sph, sst = base >> 1;
         uint32_t ph[NMODE], st[NMODE], strike, pick;
         int32_t amp = voice[v].amp, g = voice[v].gate << 8, e[NMODE], es[NMODE], lv[NMODE], w = 32767, mk = 256;
+        if (voice[v].eng != 2u) continue;
         if (!amp && !g) { for (k = 0; k < NMODE; k++) { cv[v].e[k] = 0; cv[v].ck[k] = 0; } continue; }
         { uint32_t lo = (uint32_t)(((uint64_t)base * MODEL_R[model][0]) >> 16); if (!ab_low || lo < ab_low) ab_low = lo; }
         for (k = 0; k < NOSC; k++) {            /* DRIFT: as the swarm's oscillators wander */
@@ -565,7 +570,7 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
         uint32_t ph[DS], st[DS], who[DS], nw = 0, w;
         int32_t amp = voice[v].amp, g = voice[v].gate << 8, oa[DS];
         static const uint32_t VIB[4] = {2670000u, 3010000u, 3350000u, 3640000u};   /* 4.7 .. 6.4 Hz a block */
-        if (!amp && !g) continue;
+        if (voice[v].eng != 3u || (!amp && !g)) continue;
         for (k = 0; k < DS; k++) {
             uint32_t t = base;
             int32_t dv, lvl = 32768;
@@ -851,7 +856,7 @@ static void engine_f(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     for (v = 0; v < NV; v++) {                  /* once a block: where each oscillator is */
         uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16), k;
         amp[v] = voice[v].amp; g[v] = voice[v].gate << 8;
-        if (!amp[v] && !g[v]) continue;
+        if (voice[v].eng != 5u || (!amp[v] && !g[v])) continue;
         on |= 1u << v;
         for (k = 0; k < 2u; k++) {
             uint32_t t = k ? (uint32_t)(((uint64_t)base * itv) >> 16) + det : base;
@@ -987,6 +992,7 @@ static void engine_g(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
         int32_t g = voice[v].gate << 8, a1[GM], a2[GM], gs[GM], gr[GM], gb[GM], y1[GM], y2[GM];
         int32_t pe = gv[v].pe, dq = gv[v].dq, vb, vb8, bow, raj = gv[v].raj, gren = gv[v].gren, fdc = gv[v].fdc, vs = gv[v].vs;
         uint32_t base, rinc, rph = gv[v].rph, K;
+        if (voice[v].eng != 6u) continue;
         if (!g && !dq) {
             if (gv[v].pg >= 0) { for (k = 0; k < GM; k++) gv[v].y1[k] = gv[v].y2[k] = 0; gv[v].pe = gv[v].vs = gv[v].fdc = 0; gv[v].pg = -1; voice[v].amp = 0; }
             continue;
@@ -1109,7 +1115,7 @@ static void abyss(int32_t *out, uint32_t n)
         int32_t t = ab_low ? (int32_t)(ab_low / 20861u) : 0;   /* the step of a one-pole at that pitch, Q15 (2 pi f / fs) */
         if (t > 6000) t = 6000;
         if (ab_low) ab_hp = ab_hp ? ab_hp + ((t - ab_hp) >> 2) : t;
-        else if (eng_cur != 2u) { ab_hp = 0; for (c = 0; c < 2u; c++) ab_h1[c] = ab_h2[c] = ab_h3[c] = 0; }   /* (RESON and no note: as it was, for what still rings) */
+        else if (!(eng_on & 4u)) { ab_hp = 0; for (c = 0; c < 2u; c++) ab_h1[c] = ab_h2[c] = ab_h3[c] = 0; }   /* (RESON and no note: as it was, for what still rings) */
     }
     if (!aa) {                                  /* off: the gain it had goes back to 1 smoothly (the peaks it kept are old: no jump) */
         ab_pi = ab_po = 0;
@@ -1262,7 +1268,7 @@ static void chorale(int32_t *out, uint32_t n, uint32_t scale)
     ch_cur += ((int32_t)(p_chor * 2048u) - ch_cur) / 4;
     for (v = 0; v < NV; v++) if (voice[v].gate && (!low || voice[v].inc < low)) low = voice[v].inc;
     if (low) low = (uint32_t)(((uint64_t)low * scale) >> 16);
-    if (p_engine == 4u) { low = 0; for (v = 0; v < NE; v++) if ((e_gate >> v & 1u) && e_cur[v] && (!low || e_cur[v] < low)) low = e_cur[v]; }
+    for (v = 0; v < NE; v++) if ((e_gate >> v & 1u) && e_cur[v] && (!low || e_cur[v] < low)) low = e_cur[v];   /* (LYR's voices too: they are tuned already) */
     if (low) {
         while (low && low < 21426000u) low <<= 1;   /* 220 Hz */
         while (low >= 42852000u) low >>= 1;
@@ -1324,16 +1330,13 @@ static void app_audio(int32_t *out, uint32_t n)
 {
     uint32_t v, i, k, scale, sp = p_spread;
     int32_t wd = (int32_t)(WARP_K[p_warp] - warp_cur), wstep, cd = (int32_t)(COLOR_G[p_color] - color_cur), cstep;
-    int32_t pitch, vol, att = att_step, rel = rel_step, drift = (int32_t)p_drift, hd, ha, hk, hsub, lg[3], ma;
+    int32_t pitch, vol, vol_all, att = att_step, rel = rel_step, drift = (int32_t)p_drift, hd, ha, hk, hsub, lg[3], ma;
     clock_audio(n);                             /* the transport first: its ticks for this block */
     pitch = bend_q12() + wheel_q12;
     vib_ph += 137130000u;                       /* the mod wheel's vibrato: 5.5 Hz (2^32 * 5.5 * 256 / 44100 a block) */
     pitch += (sine(vib_ph) * (int32_t)midi_mod) >> 11;   /* up to +-1/2 semitone (32767 * 127 >> 11 = 2031) */
     scale = pitch_q16(pitch);
     vol = midi_vol_q15();
-    if (p_engine != eng_cur) { eng_gain -= 1024; if (eng_gain <= 0) { eng_gain = 0; eng_cur = p_engine; } }   /* PRESETS: 0.2 s out, */
-    else if (eng_gain < 32768) eng_gain += 1024;                                                            /* 0.2 s in */
-    vol = (vol * eng_gain) >> 15;
     wd = wd > 7 || wd < -7 ? wd / 8 : wd;        /* this block: an eighth of the way, in a straight line frame by frame */
     wstep = wd / (int32_t)n;
     cd = cd > 7 || cd < -7 ? cd / 8 : cd;
@@ -1348,25 +1351,32 @@ static void app_audio(int32_t *out, uint32_t n)
     lg[0] = (ma > 12288 ? 12288 : ma) * 32768 / 12288;                              /* to 1 */
     lg[1] = (ma < 8192 ? 0 : ma > 22528 ? 14336 : ma - 8192) * 22938 / 14336;       /* to 0.7 */
     lg[2] = (ma < 18432 ? 0 : ma - 18432) * 16384 / 14336;                          /* to 0.5 */
-    if (eng_cur) ma = ha = 0;
+    vol_all = vol;                              /* (MASS and HORN are the swarm's alone: the others play at the level as it is) */
     vol = (vol * (32768 - ((ma * 11469) >> 15))) >> 15;                             /* all of it: 0.65 of the level */
     hsub = ha;                                  /* the octave below: up to as loud as one oscillator */
     ab_low = 0;
-    if (eng_cur == 6u) engine_g(out, n, scale, vol, att, rel, drift);
-    else if (eng_cur == 5u) engine_f(out, n, scale, vol, att, rel, drift);
-    else if (eng_cur == 4u) engine_e(out, n, scale, vol, att, rel, drift);
-    else if (eng_cur == 3u) engine_d(out, n, scale, vol, att, rel, drift);
-    else if (eng_cur == 2u) engine_c(out, n, scale, vol, att, rel, drift);
-    else if (eng_cur) engine_b(out, n, scale, vol, att, rel, drift);
-    else for (v = 0; v < NV; v++) {
+    eng_on = 0;
+    for (v = 0; v < NV; v++) {                  /* every voice plays in the engine it was started in. One that has changed
+                                                 * hands (it was silent, or as good as) starts clean: nothing of the other's rings on */
+        uint32_t e = voice[v].eng;
+        if (e != v_eng[v]) {
+            v_eng[v] = (uint8_t)e;
+            voice[v].amp = 0; voice[v].me = 0; voice[v].mst = 0;
+            for (k = 0; k < NMODE; k++) { cv[v].e[k] = 0; cv[v].ck[k] = 0; }
+            for (k = 0; k < GM; k++) gv[v].y1[k] = gv[v].y2[k] = 0;
+            gv[v].pe = gv[v].vs = gv[v].fdc = gv[v].dq = 0; gv[v].pg = -1;
+        }
+        if (voice[v].amp || voice[v].gate) eng_on |= 1u << e;
+    }
+    for (v = 0; v < NV; v++) {                  /* the swarm first (its horn's body is the swarm's alone), the others on top */
         uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16);   /* (int64 multiply: fine) */
         uint32_t ph[NOSC], st[NOSC];
         int32_t amp = voice[v].amp, g = voice[v].gate << 8, last[NOSC], oa[NOSC];
         uint32_t wk = warp_cur, cg = color_cur, sph = voice[v].sph, sst;
         int32_t fb[NOSC], sfb = voice[v].sfb, lfb[NLAY], ll[NLAY];
         uint32_t lph[NLAY], lst[NLAY];
-        if (!amp && !g)
-            continue;                           /* silent: costs nothing */
+        if (voice[v].eng || (!amp && !g))
+            continue;                           /* silent, or another engine's: costs nothing */
         for (k = 0; k < NOSC; k++) {            /* once a block: where each oscillator is, and how loud */
             uint32_t t = (uint32_t)(((uint64_t)base * SPREAD_RATIO[sp][k]) >> 16);
             if (!(rnd() & 127u)) voice[v].tp[k] = (int32_t)(rnd() >> 16) - 32768;   /* a new place to wander to, every 0.7 s or so */
@@ -1447,7 +1457,7 @@ static void app_audio(int32_t *out, uint32_t n)
     }
     warp_cur += (uint32_t)(wstep ? wstep * (int32_t)n : wd);   /* (the last few units at once: it arrives) */
     color_cur += (uint32_t)(cstep ? cstep * (int32_t)n : cd);
-    if (ha && !eng_cur) {                       /* the horn's body */
+    if (ha && (eng_on & 1u)) {                  /* the horn's body */
         for (i = 0; i < 2u * n; i++) {
             uint32_t c = i & 1u;
             int32_t x = out[i] << 6, hi;
@@ -1463,6 +1473,17 @@ static void app_audio(int32_t *out, uint32_t n)
             out[i] = (x + 32) >> 6;
         }
     } else hf_lo[0] = hf_lo[1] = hf_bd[0] = hf_bd[1] = hl_lo[0] = hl_lo[1] = hl_bd[0] = hl_bd[1] = 0;
+    vol = vol_all;
+    if (eng_on & 2u) engine_b(out, n, scale, vol, att, rel, drift);
+    if (eng_on & 4u) engine_c(out, n, scale, vol, att, rel, drift);
+    if (eng_on & 8u) engine_d(out, n, scale, vol, att, rel, drift);
+    {                                           /* LYR: its eight voices are its own (not of the four) */
+        uint32_t ea = e_gate || p_engine == 4u;
+        for (k = 0; k < NE && !ea; k++) ea = e_amp[k] != 0;
+        if (ea) engine_e(out, n, scale, vol, att, rel, drift);
+    }
+    engine_f(out, n, scale, vol, att, rel, drift);   /* (it rests by itself, once its filter has rung out) */
+    if (eng_on & 64u) engine_g(out, n, scale, vol, att, rel, drift);
     abyss(out, n);
     doom(out, n);
     chorale(out, n, scale);
@@ -1488,14 +1509,20 @@ static uint32_t ages;
 
 static void play(uint32_t note, uint32_t vel)
 {
-    uint32_t v, pick = 0, best = 0xFFFFFFFFu;
+    uint32_t v, pick = NV, best = 0xFFFFFFFFu, e = p_engine;
     if (note > 127u || !vel) return;
-    if (p_engine == 4u) { if (e_sensor(note) < NE) e_gate |= 1u << e_sensor(note); return; }   /* LYRA: a white key is a sensor */
-    for (v = 0; v < NV; v++) {                  /* the same note, else a free voice, else the oldest */
-        uint32_t score = voice[v].note == note && voice[v].gate ? 0u
-                       : voice[v].gate ? 0x80000000u + voice[v].age : (uint32_t)voice[v].amp + 1u;
+    if (e == 4u) { if (e_sensor(note) < NE) e_gate |= 1u << e_sensor(note); return; }   /* LYRA: a white key is a sensor */
+    for (v = 0; v < NV; v++) {                  /* the same note of this engine, else a silent voice, else one fading in this
+                                                 * engine, else one fading in another (it is cut: the others ring on). A voice
+                                                 * that is held is never taken: a note of the drone would go without a word */
+        uint32_t score;
+        if (voice[v].gate) { if (voice[v].note != note || voice[v].eng != e) continue; score = 0u; }
+        else if (!voice[v].amp) score = 1u;
+        else score = (voice[v].eng == e ? 0x10000000u : 0x40000000u) + (uint32_t)voice[v].amp;
         if (score < best) { best = score; pick = v; }
     }
+    if (pick >= NV) { full_hit++; return; }     /* all four held: it does not sound (the screen says so) */
+    voice[pick].eng = (uint8_t)e;
     voice[pick].note = (uint8_t)note;
     voice[pick].age = ++ages;
     voice[pick].inc = INC_C9[note % 12u] >> (10u - note / 12u);
@@ -1504,18 +1531,20 @@ static void play(uint32_t note, uint32_t vel)
 }
 static void stop(uint32_t note)
 {
-    uint32_t v;
+    uint32_t v, any = 0;
     if (p_engine == 4u) { if (note < 128u && e_sensor(note) < NE) e_gate &= ~(1u << e_sensor(note)); return; }
-    for (v = 0; v < NV; v++)
+    for (v = 0; v < NV; v++)                    /* this engine's; if it has none of that note (PRESETS was turned meanwhile), whoever's */
+        if (voice[v].note == note && voice[v].gate && voice[v].eng == p_engine) { voice[v].gate = 0; any = 1; }
+    for (v = 0; v < NV && !any; v++)
         if (voice[v].note == note)
             voice[v].gate = 0;
 }
-static int sounding(uint32_t note)              /* a voice holds this note (HOLD: the key then ends it) */
+static int sounding(uint32_t note)              /* a voice of this engine holds this note (HOLD: the key then ends it) */
 {
     uint32_t v;
     if (p_engine == 4u) return e_sensor(note) < NE && (e_gate >> e_sensor(note) & 1u);
     for (v = 0; v < NV; v++)
-        if (voice[v].gate && voice[v].note == note) return 1;
+        if (voice[v].gate && voice[v].note == note && voice[v].eng == p_engine) return 1;
     return 0;
 }
 static void all_off(void)
@@ -1630,7 +1659,7 @@ static void set_load(void)
 static void synth_apply(void)                   /* the settings to the sound */
 {
     p_spread = set.spread; p_warp = set.warp; p_color = set.color; p_drift = set.drift; p_horn = set.horn; p_mass = set.mass;
-    p_engine = set.eng; p_bsub = set.bsub; p_bbed = set.bbed; p_bair = set.bair; p_bmetal = set.bmetal; p_btone = set.btone; p_abyss = set.abyss; p_chor = set.dark; p_doom = set.eng == 4u || set.eng == 5u ? 0 : set.doom;   /* (LYR has its own DRIVE) */
+    p_engine = set.eng; p_bsub = set.bsub; p_bbed = set.bbed; p_bair = set.bair; p_bmetal = set.bmetal; p_btone = set.btone; p_abyss = set.abyss; p_chor = set.dark; p_doom = set.doom;   /* (for all that sounds; LYR and NTRON have a DRIVE of their own besides, on ALGORITHM while they are on the screen) */
     p_cmodel = set.cmodel; p_cring = set.cring; p_cdust = set.cdust; p_cbright = set.cbright; p_csub = set.csub;
     p_dvowel = set.dvowel; p_dchoir = set.dchoir; p_dswell = set.dbreath; p_dharm = set.dharm; p_dghost = set.dghost; p_dmove = set.dmove; p_dthroat = set.dthroat;
     p_esharp = set.esharp; p_efm = set.efm; p_etime = set.etime; p_efb = set.efb; p_esrc = set.esrc; p_emix = set.emix; p_erate = set.erate; p_edepth = set.edepth; p_edrive = set.edrive; p_edist = set.edist;
@@ -1668,6 +1697,7 @@ static char *put_bpm(char *p, uint32_t bpm10)
     return put(p, " BPM");
 }
 
+static uint8_t g_engs, g_full;                  /* the engines that sound (bit e), and: a note just found no voice free */
 static uint8_t g_touch = 255, g_hold, g_page, g_esel; /* (g_page: 2 = the MORE page) */           /* the knob turned last (KNOB 1..4: 0..3); HOLD and the octave, for the bar */
 static int8_t g_oct;
 
@@ -1766,6 +1796,17 @@ static void draw_bar(void)                      /* the top: the engine, what it 
     *p = 0;
     cv_text_at(128, pa ? 4 : 9, 100, &FONT_S, s, C_OFF, 2);
     if (g_hold) cv_text_at(96, pa ? 4 : 9, 124 - text_w(&FONT_S, s), &FONT_S, "HOLD", C_ACC, 2);   /* (left of the figure, a space between) */
+    if (g_full) cv_text_at(128, pa ? 22 : 34, 100, &FONT_S, "FULL", C_ACC, 2);   /* all four voices are held: the note did not sound */
+    else if (g_engs & ~(1u << set.eng)) {       /* more than this engine sounds: which (this one's letter bright) */
+        int32_t x = 228;
+        uint32_t e;
+        for (e = NENG; e-- > 0u;) if (g_engs >> e & 1u) {
+            s[0] = (char)('A' + e); s[1] = 0;
+            x -= text_w(&FONT_S, s);
+            cv_text(x, pa ? 22 : 34, &FONT_S, s, e == set.eng ? C_TXT : C_OFF);
+            x -= 5;
+        }
+    }
     cv_blit(0, 0);
 }
 
@@ -1970,7 +2011,8 @@ static void app_main(void)
 {
     uint32_t prev = 0, k, t_change = 0, dirty = 0, lit_drawn = ~0u, status_drawn = ~0u;
     uint32_t midi_drawn = ~0u, page = 0, page_drawn = ~0u;   /* page: 0 the keyboard, 1 GLOBAL */
-    uint8_t held[27] = {0};                     /* the note each key plays (NO_NOTE: none to stop when it is let go) */
+    uint8_t held[27] = {255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};   /* the note each key plays (NO_NOTE, as now with HOLD on: none to stop when it is let go) */
+    uint32_t full_seen = 0, full_t = 0, full_on = 0;
     uint32_t hold = 1, hold_t = 0, hold_down = 0, drop = 0, freeze = 0, fx_used = 0, fx_drawn = ~0u, fx_drawn2 = ~0u, tune_drawn = ~0u, save_down = 0, save_used = 0;   /* HOLD (ARP; on when it wakes: a key starts a note that stays, ARP makes the keys play only while down): the keys switch notes on and off; held long = all off */
 #if BOARD_SMK37
     static const uint8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};   /* white key -> key */
@@ -2079,7 +2121,7 @@ static void app_main(void)
             for (k = 0; k < NV; k++) {
                 uint32_t j, keep = 0;
                 for (j = 0; j < 27u; j++) keep |= held[j] == voice[k].note;
-                if (voice[k].gate && !keep) key_note(0, voice[k].note, 0);
+                if (voice[k].gate && !keep) { key_note(0, voice[k].note, 0); voice[k].gate = 0; }   /* (whichever engine it is in, whatever the keys are now) */
             }
             for (k = 0; k < NE; k++) {          /* (LYRA's sensors) */
                 uint32_t j, keep = 0;
@@ -2132,8 +2174,7 @@ static void app_main(void)
         if ((e = link_enc_take(ENC_PRESETS)) != 0) {   /* detents turned since the last call */
             int32_t c = (int32_t)set.eng + e;
             c = c < 0 ? 0 : c >= (int32_t)NENG ? (int32_t)NENG - 1 : c;
-            if ((uint8_t)c != set.eng) {        /* the other engine: the notes stay, the screen is its */
-                if (set.eng == 4u || c == 4) all_off();   /* (LYRA's voices are its own: nothing is carried over) */
+            if ((uint8_t)c != set.eng) {        /* the other engine: what sounds goes on in its own, the keys and the screen are the new one's */
                 set.eng = (uint8_t)c;
                 if (page >= 3u) page = 0;
                 synth_apply();
@@ -2288,7 +2329,14 @@ static void app_main(void)
             if (lit != lit_drawn) { lit_drawn = lit; draw_keys(lit); }
             if ((st = set.space | (uint32_t)set.dark << 8 | freeze << 16 | (uint32_t)set.size << 17 | (uint32_t)set.att << 21 | (uint32_t)set.rel << 25 | page << 29) != fx_drawn || (set.doom | g_fxheld << 8 | (uint32_t)set.edrive << 9 | (uint32_t)set.eng << 14 | (uint32_t)set.fdrive << 18) != fx_drawn2) { fx_drawn = st; fx_drawn2 = set.doom | g_fxheld << 8 | (uint32_t)set.edrive << 9 | (uint32_t)set.eng << 14 | (uint32_t)set.fdrive << 18; draw_fx(freeze); }
         }
-        if ((st = (uint32_t)(oct + 3) | (uint32_t)set.ch << 4 | hold << 12) != status_drawn) { status_drawn = st; draw_status(oct, set.ch, hold); }
+        {                                       /* which engines sound; a note that found no voice: FULL for a second */
+            uint32_t em = e_gate ? 16u : 0u, fh = full_hit;
+            for (k = 0; k < NV; k++) if (voice[k].gate) em |= 1u << voice[k].eng;
+            if (fh != full_seen) { full_seen = fh; full_t = fm1_ms; full_on = 1; }
+            if (full_on && fm1_ms - full_t > 1000u) full_on = 0;
+            g_engs = (uint8_t)em; g_full = (uint8_t)full_on;
+            if ((st = (uint32_t)(oct + 3) | (uint32_t)set.ch << 4 | hold << 12 | em << 13 | full_on << 20 | (uint32_t)set.eng << 21) != status_drawn) { status_drawn = st; draw_status(oct, set.ch, hold); }
+        }
         idle_ok = 0;
 
         if (dirty && quiet() && !clk_run && fm1_ms - t_change > 2000u) {   /* 2 s after the change, silent and stopped (an

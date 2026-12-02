@@ -3,6 +3,9 @@
 # engine B, the layers (PRESETS = enc 6): a note held in A goes on in B; then each layer alone; then back to A
 200 keys 0x80
 3000 enc 6 1
+# (a note stays in the engine it was started in: played again, it is the new one's)
+3030 keys 0
+3060 keys 0x80
 5000 shot
 # SUB alone (BED, AIR, METAL to 0; SUB is always there)
 6000 enc 3 -16
@@ -21,6 +24,9 @@
 38700 shot
 38800 btn 6
 39000 enc 6 -1
+# (a note stays in the engine it was started in: played again, it is the new one's)
+39030 keys 0
+39060 keys 0x80
 41000 shot
 41500 keys 0
 43000 end
