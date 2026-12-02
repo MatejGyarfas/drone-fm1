@@ -243,8 +243,12 @@ static void fx_process(int32_t *out, uint32_t n)
         } else {
             int32_t tl = 0, tr = 0, il = (fx_hold[0] + fx_send[0]) >> 1, ir = (fx_hold[1] + fx_send[1]) >> 1;
             uint32_t k;
-            fx_tick(&fx_tank[0], (il + ir) >> 1, (il - ir) >> 1, &tl, &tr);
-            fx_tick(&fx_tank[1], (il + ir) >> 1, (il - ir) >> 1, &tl, &tr);
+            /* into the loop at half level, and out of it doubled: a steady tone that sits on one of the loop's own
+             * resonances piles up there to 2.6 times what went in (measured), past what its 16-bit lines hold, and was
+             * cut off hard inside the loop: a crackle in the tail, the more the longer SPACE and the steadier the drone */
+            fx_tick(&fx_tank[0], (il + ir) >> 2, (il - ir) >> 2, &tl, &tr);
+            fx_tick(&fx_tank[1], (il + ir) >> 2, (il - ir) >> 2, &tl, &tr);
+            tl *= 2; tr *= 2;
             fx_er[0][fx_erw] = (int16_t)il; fx_er[1][fx_erw] = (int16_t)ir;
             for (k = 0; k < 5u; k++) {
                 tl += (fx_er[FX_ER_S[0][k]][(fx_erw - FX_ER_T[0][k]) & (FX_ERN - 1u)] * FX_ER_G[k]) >> 15;
