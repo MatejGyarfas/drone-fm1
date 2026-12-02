@@ -521,7 +521,7 @@ static void engine_c(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
  * loud each band is says the vowel: the throat's resonances (four formants where a bass has them, and the chest
  * under them) stay where they are whatever is sung.
  * Every note: the section at the note (its harmonics to 44) and basses an octave below (what they add between).
- * VOWEL: U, O, A, E, I and all between. CHOIR: how many sing, by how wide the bands are (2 .. 23 cents either way:
+ * VOWEL: U, O, A, E, I and all between. CHOIR: how many sing, by how wide the bands are (6 .. 23 cents either way:
  *   a few voices in tune .. a hall full). SWELL: each section fades and comes back in its own time.
  * MOVE: the throats wander between the vowels, two of them, each on its own. THROAT (MORE): giants .. children.
  * On the VOICES page (ENV):
@@ -535,7 +535,7 @@ static const uint16_t VOWEL_F[5][4] = {{350, 600, 2400, 2675}, {400, 750, 2400, 
                                        {400, 1620, 2400, 2800}, {250, 1750, 2600, 3050}};   /* U O A E I (a bass's) */
 static const uint16_t VOWEL_A[5][4] = {{32767, 3277, 823, 1305}, {32767, 9235, 2920, 3277}, {32767, 14637, 11627, 11627},
                                        {32767, 8231, 11627, 8231}, {32767, 1036, 5193, 2603}};   /* 0, -20, -32, -28 dB .. */
-static const uint16_t D_HB[4] = {40, 50, 90, 100};   /* (the upper two wide: narrow, the one harmonic under them rang on by itself, a whistle about 2.2 kHz) */   /* half of how wide each formant is, Hz */
+static const uint16_t D_HB[4] = {110, 120, 150, 160};   /* (wide: narrow, the one harmonic under a formant rang on by itself, 15 dB over its neighbours: a tone held over the note) */   /* half of how wide each formant is, Hz */
 static const uint16_t D_SIZE[6] = {1024, 1075, 963, 922, 1050, 1290};   /* each section's throats, Q10 (the basses': larger; the ghosts': small) */
 static const uint8_t D_TAB[6] = {0, 1, 1, 0, 1, 1}, D_OFS[7] = {0, 32, 40, 50, 60, 70, 76};
 static const char *const VOWEL_NAME[5] = {"U", "O", "A", "E", "I"};
@@ -561,14 +561,17 @@ static void d_curve(uint32_t cnt)               /* the next cnt points of the th
     for (; cnt; cnt--, denv_i = (denv_i + 1u) % (2u * DEN)) {
         uint32_t t = denv_i / DEN, j = denv_i % DEN, ix = (uint32_t)dpp[t] >> 8, k, sum;
         int32_t fr = dpp[t] & 255, f = (int32_t)j * 48, c;
-        c = (int32_t)(2949120000u / (uint32_t)(f * f + 90000));   /* the chest: all of it under 300 Hz, 24 dB an octave less over it */
-        sum = (uint32_t)((((c * c) >> 15) * 13107) >> 15);
+        c = (int32_t)(2949120000u / (uint32_t)(f * f + 90000));   /* the chest: all of it under 300 Hz, steeply less over it */
+        c = (c * c) >> 15;
+        sum = (uint32_t)((((c * c) >> 15) * 13107) >> 15);   /* (in power the fourth: it must not lie under everything as a floor) */
         for (k = 0; k < 4u; k++) {
             int32_t ff = VOWEL_F[ix][k] + (((int32_t)VOWEL_F[ix + 1u][k] - (int32_t)VOWEL_F[ix][k]) * fr >> 8);
             int32_t a = VOWEL_A[ix][k] + (((int32_t)VOWEL_A[ix + 1u][k] - (int32_t)VOWEL_A[ix][k]) * fr >> 8);
             int32_t d = f - ff, hb = D_HB[k] * D_HB[k];
-            if (k >= 2u) a = (a * 13) >> 5;       /* (and 8 dB softer: where they were, the old choir was) */
-            sum += (uint32_t)(((a * a) >> 15) * hb) / (uint32_t)(d * d + hb);
+            if (k >= 2u) a = (a * 13) >> 5;       /* (8 dB softer: where the old choir had them) */
+            { uint32_t q = (uint32_t)(hb << 15) / (uint32_t)(d * d + hb);   /* a resonance falls 12 dB an octave on either side, not 6: with 6 the
+                                                                             * harmonics from 1 to 1.5 kHz of an U stood 25 dB over where they belong (a tone held high) */
+              sum += (uint32_t)(((a * a) >> 15) * (int32_t)((q * q) >> 15)) >> 15; }
         }
         if (sum > 65535u) sum = 65535u;
         denv[t][j] = (uint16_t)g_isqrt(sum << 14);
@@ -585,7 +588,7 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     dg[2] += ((int32_t)(p_dharm * 2048u) - dg[2]) / 4;
     dg[3] += ((int32_t)(p_dghost * 2048u) - dg[3]) / 4;
     choir = dg[0]; swell = dg[1]; harm = dg[2]; ghost = dg[3];
-    relw = 98 + ((choir * 787) >> 15);          /* half a band's width over its pitch, Q16: 0.15 .. 1.35 % */
+    relw = 230 + ((choir * 655) >> 15);         /* half a band's width over its pitch, Q16: 0.35 .. 1.35 % (never one voice alone: that is an organ) */
     thr = 666 + (int32_t)p_dthroat * 45;        /* THROAT: 0.65 .. 1.35 */
     for (k = 0; k < 2u; k++) {                  /* where each throat is between the vowels */
         int32_t pos;
@@ -597,7 +600,7 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     }
     if (!dready) {
         for (k = 0; k < 4096u; k++) d_sin[k] = (int16_t)sine(k << 20);
-        for (k = 0; k < DNC; k++) d_bus[k] = (uint8_t)(k % 5u == 0u ? 0u : ((k ^ (k >> 1)) & 1u) ? 1u : 2u);   /* every fifth in the middle, the others in pairs left and right */
+        for (k = 0; k < DNC; k++) d_bus[k] = (uint8_t)(k < 3u || k % 5u == 0u ? 0u : ((k ^ (k >> 1)) & 1u) ? 1u : 2u);   /* the note's first three (most of it) and every fifth in the middle, the others in pairs left and right */
     }
     d_curve(dready ? 64u : 2u * DEN);           /* both curves anew every 23 ms */
     dready = 1;
