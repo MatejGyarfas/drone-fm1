@@ -2442,11 +2442,12 @@ static void draw_global(void)                   /* the GLOBAL page, all of it */
     draw_text_box(0, 220, 240, &FONT_S, "DR`NE", C_ACC, 1);   /* the firmware's name (` is the circled O) */
 }
 
-/* ---- the start-up screen: two seconds, or till a key, a button or a knob (which does what it does anyway; the sound
+/* ---- the start-up screen: three seconds, or till a key, a button or a knob (which does what it does anyway; the sound
  * runs from the first moment). The red ring draws itself from the top, clockwise (0.5 s), the small O comes into it,
- * DR and NE come in from left and right (to 1.1 s), then DARK AMBIENT, then the version and who made it */
+ * DR and NE come in from left and right (to 1.1 s), then DARK AMBIENT (to 1.4 s). A pause; at 1.9 s the version and who
+ * made it (to 2.2 s); and it stands till 3 s */
 #define APP_VERSION "V 1.0"
-#define SPLASH_MS 2000u
+#define SPLASH_MS 3000u
 static uint16_t col_fade(uint16_t c, int32_t a)   /* a colour at a / 16 of itself */
 {
     a = a < 0 ? 0 : a > 16 ? 16 : a;
@@ -2513,7 +2514,7 @@ static void splash_draw(uint32_t t)             /* t: milliseconds since it bega
         for (i = 0, x = (240 - (w - 4)) / 2; SUB[i]; i++) { one[0] = SUB[i]; x = cv_text(x, 0, &FONT_S, one, col_fade(C_OFF, a)) + 4; }
         cv_blit(0, 140);
     }
-    a = splash_ease(t, 1300, 1600) >> 4;
+    a = splash_ease(t, 1900, 2200) >> 4;
     if (a && (uint32_t)a != drawn_meta) {       /* the version (where the octave will be), and who made it */
         int32_t x;
         drawn_meta = (uint32_t)a;
