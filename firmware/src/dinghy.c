@@ -2442,6 +2442,90 @@ static void draw_global(void)                   /* the GLOBAL page, all of it */
     draw_text_box(0, 220, 240, &FONT_S, "DR`NE", C_ACC, 1);   /* the firmware's name (` is the circled O) */
 }
 
+/* ---- the start-up screen: two seconds, or till a key, a button or a knob (which does what it does anyway; the sound
+ * runs from the first moment). The red ring draws itself from the top, clockwise (0.5 s), the small O comes into it,
+ * DR and NE come in from left and right (to 1.1 s), then DARK AMBIENT, then the version and who made it */
+#define APP_VERSION "V 1.0"
+#define SPLASH_MS 2000u
+static uint16_t col_fade(uint16_t c, int32_t a)   /* a colour at a / 16 of itself */
+{
+    a = a < 0 ? 0 : a > 16 ? 16 : a;
+    return (uint16_t)((((uint32_t)(c >> 11) * (uint32_t)a >> 4) << 11) | ((((uint32_t)(c >> 5) & 63u) * (uint32_t)a >> 4) << 5) | (((uint32_t)c & 31u) * (uint32_t)a >> 4));
+}
+/* a ring from the top, clockwise, as far as deg (360: all of it); soft edges. cx, cy, r (its middle), w in 1/16 pixel */
+static void cv_arc(int32_t cx, int32_t cy, int32_t r, int32_t w, uint32_t deg, uint16_t c)
+{
+    int32_t x, y, ec = sine(deg * 11930465u + 0x40000000u), es = sine(deg * 11930465u);
+    if (!deg) return;
+    for (y = (cy - r - w) / 16 - 1; y <= (cy + r + w) / 16 + 1; y++)
+        for (x = (cx - r - w) / 16 - 1; x <= (cx + r + w) / 16 + 1; x++) {
+            int32_t dx = x * 16 + 8 - cx, dy = y * 16 + 8 - cy, d = (int32_t)isqrt32((uint32_t)(dx * dx + dy * dy));
+            int32_t ar = w / 2 + 8 - (d > r ? d - r : r - d), a0, a1, a;
+            if (ar <= 0) continue;
+            if (ar > 16) ar = 16;
+            if (deg >= 360u) a = 16;
+            else {
+                a0 = 8 + dx; a0 = a0 < 0 ? 0 : a0 > 16 ? 16 : a0;                       /* past the top? */
+                a1 = 8 - ((dx * ec + dy * es) >> 15); a1 = a1 < 0 ? 0 : a1 > 16 ? 16 : a1;   /* before the end? */
+                a = deg <= 180u ? (a0 < a1 ? a0 : a1) : (a0 > a1 ? a0 : a1);
+            }
+            a = (a * ar) >> 4;
+            if (a) cv_pset(x, y, col_fade(c, a));
+        }
+}
+static int32_t splash_ease(uint32_t t, uint32_t t0, uint32_t t1)   /* 0 .. 256 between t0 and t1, slowing to the end */
+{
+    int32_t u;
+    if (t <= t0) return 0;
+    if (t >= t1) return 256;
+    u = 256 - (int32_t)((t - t0) * 256u / (t1 - t0));
+    return 256 - ((u * u) >> 8);
+}
+static void splash_draw(uint32_t t)             /* t: milliseconds since it began */
+{
+    static uint32_t drawn_name = ~0u, drawn_sub = ~0u, drawn_meta = ~0u;
+    const int32_t dia = FONT_XL_CAP, gap = 4;
+    int32_t wl = text_w(&FONT_XL, "DR"), wr = text_w(&FONT_XL, "NE") - 2, x0 = (240 - (wl + gap + dia + gap + 2 + wr)) / 2;
+    int32_t in = splash_ease(t, 650, 1100), off = (14 * (256 - in)) >> 8, a;
+    uint32_t deg = t >= 500u ? 360u : t * 360u / 500u, key;
+    if (!t) { drawn_name = drawn_sub = drawn_meta = ~0u; lcd_fill(0, 0, 240, 240, C_BLACK); }
+    key = deg | (uint32_t)in << 10 | (uint32_t)splash_ease(t, 450, 650) << 20;
+    if (key != drawn_name) {                    /* the name: only while something in it moves */
+        drawn_name = key;
+        cv_begin(240, FONT_XL.h, C_BLACK);
+        cv_arc((x0 + wl + gap) * 16 + dia * 8, FONT_XL_TOP * 16 + dia * 8, dia * 8 - 40, 80, deg, C_ACC);
+        if (t > 450u) cv_text(x0 + wl + gap, 0, &FONT_XL, "O", col_fade(C_ACC, splash_ease(t, 450, 650) >> 4));
+        if (in) {
+            cv_text(x0 - off, 0, &FONT_XL, "DR", col_fade(C_ACC, in >> 4));
+            cv_text(x0 + wl + gap + dia + gap + 2 + off, 0, &FONT_XL, "NE", col_fade(C_ACC, in >> 4));
+        }
+        cv_blit(0, 84);
+    }
+    a = splash_ease(t, 1100, 1400) >> 4;
+    if (a && (uint32_t)a != drawn_sub) {        /* DARK AMBIENT, its letters apart */
+        static const char SUB[] = "DARK AMBIENT";
+        char one[2] = {0, 0};
+        int32_t w = 0, x;
+        uint32_t i;
+        drawn_sub = (uint32_t)a;
+        for (i = 0; SUB[i]; i++) { one[0] = SUB[i]; w += text_w(&FONT_S, one) + 4; }
+        cv_begin(240, FONT_S.h, C_BLACK);
+        for (i = 0, x = (240 - (w - 4)) / 2; SUB[i]; i++) { one[0] = SUB[i]; x = cv_text(x, 0, &FONT_S, one, col_fade(C_OFF, a)) + 4; }
+        cv_blit(0, 140);
+    }
+    a = splash_ease(t, 1300, 1600) >> 4;
+    if (a && (uint32_t)a != drawn_meta) {       /* the version (where the octave will be), and who made it */
+        int32_t x;
+        drawn_meta = (uint32_t)a;
+        draw_text_box(164, 9, 64, &FONT_S, APP_VERSION, col_fade(C_OFF, a), 2);
+        cv_begin(240, FONT_S.h, C_BLACK);
+        x = (240 - text_w(&FONT_S, "CREATED BY PHRAGMENTS")) / 2;
+        x = cv_text(x, 0, &FONT_S, "CREATED BY ", col_fade(C_OFF, a));
+        cv_text(x, 0, &FONT_S, "PHRAGMENTS", col_fade(C_TXT, a));
+        cv_blit(0, 214);
+    }
+}
+
 /* ---- MIDI in: from the main loop, and from app_idle while the screen draws (idle_ok) */
 static uint32_t idle_ok;
 static void app_idle(void)
@@ -2458,6 +2542,11 @@ static void app_main(void)
     uint32_t midi_drawn = ~0u, page = 0, page_drawn = ~0u;   /* page: 0 the keyboard, 1 GLOBAL */
     uint8_t held[27] = {255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};   /* the note each key plays (NO_NOTE, as now with HOLD on: none to stop when it is let go) */
     uint32_t full_seen = 0, full_t = 0, full_on = 0;
+#ifdef DRONE_PLUGIN
+    uint32_t splash = 0, splash_t0 = 0;         /* (the plugin opens on its screen) */
+#else
+    uint32_t splash = 1, splash_t0 = fm1_ms;
+#endif
     uint32_t hold = 1, hold_t = 0, hold_down = 0, drop = 0, freeze = 0, fx_used = 0, fx_drawn = ~0u, fx_drawn2 = ~0u, tune_drawn = ~0u, save_down = 0, save_used = 0;   /* HOLD (ARP; on when it wakes: a key starts a note that stays, ARP makes the keys play only while down): the keys switch notes on and off; held long = all off */
 #if BOARD_SMK37
     static const uint8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};   /* white key -> key */
@@ -2475,7 +2564,7 @@ static void app_main(void)
     synth_apply();
     fx_set(set.space, 0, 0, set.size);
 
-    draw_head();
+    if (splash) splash_draw(0); else draw_head();
 
     for (;;) {
         uint32_t keys, down, up, rel, b, lit = 0, oth = 0, edge = 0, st;
@@ -2793,6 +2882,12 @@ static void app_main(void)
 #endif
 
         idle_ok = 1;                            /* the drawing below may read MIDI meanwhile (LCD_IDLE) */
+        if (splash) {                           /* the start-up screen: nothing else is drawn till it is over */
+            if (fm1_ms - splash_t0 < SPLASH_MS && !down && !b && !dirty) { splash_draw(fm1_ms - splash_t0); idle_ok = 0; continue; }
+            splash = 0;
+            draw_head();
+            lit_drawn = fx_drawn = status_drawn = midi_drawn = page_drawn = tune_drawn = ~0u;
+        }
         if (page != (page_drawn & 0xFFu) || page_drawn == ~0u) {
             page_drawn = page; g_page = (uint8_t)page;
             if (page == 1u) draw_global();

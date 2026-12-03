@@ -8,6 +8,8 @@ Three sizes, each a table of glyphs with 16 levels of grey (felucca_font_t in fi
   FONT_S  16 rows: labels, values, all running text (ASCII 32..126)
   FONT_M  20 rows: the figures in the dials (32..96)
   FONT_L  32 rows: an engine's name, the figures of the second pages (32..96)
+  FONT_XL 44 rows: the name on the start-up screen; only D, R, N, E, and as 'O' the small O that sits in the ring
+          (the ring itself the firmware draws, so it can draw it bit by bit: FONT_XL_TOP, FONT_XL_CAP say where)
 Two glyphs are DRONE's own, in every size: '`' is the circled O (a small O in a ring, as U+24C4), '^' is a Y with
 two dots (LYR). The firmware writes them where an engine's name has O and Y."""
 from pathlib import Path
@@ -19,10 +21,12 @@ SIZES = [  # name, file, px, rows, where the capitals' top sits, last char, extr
     ("S", "BarlowCondensed-Medium.ttf", 15, 16, 2, 126, 1, (2, 2, 2, 1, 1)),
     ("M", "BarlowCondensed-Medium.ttf", 20, 20, 3, 96, 1, (2, 2, 2, 2, 2)),
     ("L", "BarlowCondensed-SemiBold.ttf", 34, 32, 4, 96, 1, (3, 3, 3, 2, 3)),
+    ("XL", "BarlowCondensed-SemiBold.ttf", 56, 44, 2, 96, 2, (3, 3, 3, 2, 3)),
 ]
+XL_ONLY = "DRNEO"
 
 
-def circled(font, rows, yoff, track):
+def circled(font, rows, yoff, track, ring=True):
     """The circled O: a ring exactly as tall as the capitals (top and bottom on their lines), a small O in its middle. Drawn 8 times the size and
     brought down, so the ring is smooth at 16 rows."""
     K = 8
@@ -37,7 +41,8 @@ def circled(font, rows, yoff, track):
     big = Image.new("L", (w * K, rows * K), 0)
     d = ImageDraw.Draw(big)
     x0 = PAD
-    d.ellipse([x0 * K, y0 * K, (x0 + dia) * K - 1, (y0 + dia) * K - 1], outline=255, width=int(round(stroke * K)))
+    if ring:
+        d.ellipse([x0 * K, y0 * K, (x0 + dia) * K - 1, (y0 + dia) * K - 1], outline=255, width=int(round(stroke * K)))
     small = font.font_variant(size=int(round(font.size * 0.5 * K)))
     ob = small.getbbox("O")
     cx, cy = (x0 + dia / 2.0) * K, (y0 + dia / 2.0) * K
@@ -86,6 +91,11 @@ def main():
         yoff = captop - font.getbbox("H")[1]
         advs, bws, offs, data = [], [], [], bytearray()
         for c in range(32, last + 1):
+            if name == "XL" and chr(c) not in XL_ONLY:
+                advs.append(0); bws.append(0); offs.append(len(data)); continue
+            if name == "XL" and chr(c) == "O":
+                a, w, im = circled(font, rows, yoff, track, ring=False)
+                advs.append(a); bws.append(w); offs.append(len(data)); data += pack(im, w, rows); continue
             a, w, b = glyph(font, chr(c), rows, yoff, track, marks)
             advs.append(a); bws.append(w); offs.append(len(data)); data += b
         assert len(data) < 65536
@@ -98,6 +108,10 @@ def main():
         o.append("static const uint8_t FONT_%s_ADV[%d] = {%s};" % (name, n, ", ".join(map(str, advs))))
         o.append("static const uint8_t FONT_%s_BW[%d] = {%s};" % (name, n, ", ".join(map(str, bws))))
         o.append("static const felucca_font_t FONT_%s = { %d, %d, 32, %d, FONT_%s_ADV, FONT_%s_BW, FONT_%s_OFF, FONT_%s_DATA };" % (name, rows, PAD, last, name, name, name, name))
+        if name == "XL":
+            hb = font.getbbox("H")
+            o.append("#define FONT_XL_TOP %d" % (hb[1] + yoff))
+            o.append("#define FONT_XL_CAP %d" % (hb[3] - hb[1]))
         o.append("")
         print("FONT_%s: %d glyphs, %d bytes" % (name, n, len(data)))
     (ROOT / "firmware/gen/felucca_font.h").write_text("\n".join(o))
