@@ -2442,12 +2442,12 @@ static void draw_global(void)                   /* the GLOBAL page, all of it */
     draw_text_box(0, 220, 240, &FONT_S, "DR`NE", C_ACC, 1);   /* the firmware's name (` is the circled O) */
 }
 
-/* ---- the start-up screen: 3.3 seconds, or till a key, a button or a knob (which does what it does anyway; the sound
+/* ---- the start-up screen: 3.2 seconds, or till a key, a button or a knob (which does what it does anyway; the sound
  * runs from the first moment). The red ring draws itself from the top, clockwise (0.5 s), the small O comes into it,
  * DR and NE come in from left and right (to 1.1 s), then DARK AMBIENT (to 1.4 s). A pause; at 1.9 s the version and who
- * made it (to 2.2 s); and it stands till 3.3 s */
+ * made it (to 2.2 s); and it stands till 3.2 s */
 #define APP_VERSION "V 1.0"
-#define SPLASH_MS 3300u
+#define SPLASH_MS 3200u
 static uint16_t col_fade(uint16_t c, int32_t a)   /* a colour at a / 16 of itself */
 {
     a = a < 0 ? 0 : a > 16 ? 16 : a;
