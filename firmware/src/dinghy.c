@@ -37,7 +37,7 @@ static void clock_rt(uint32_t st);
 #define LCD_IDLE app_idle                       /* while the screen's DMA runs: MIDI in (platform.c) */
 #define MIDI_RT_HOOK(st) clock_rt(st)           /* clock and transport as they arrive (usb.c, midi_uart.c): kit_clock.h */
 #undef APP_NAME
-#define APP_NAME "DRONE"                        /* DRONE, its O the round omega (a tick over and under it): the rescue, the crash and the backup screens say this (their font has no such O) */
+#define APP_NAME "DRONE"                        /* DRONE, its O the circled O: the rescue, the crash and the backup screens say this (their font has no such O) */
 #define LCD_MIRROR 1                            /* what is painted also goes to FM-1 Mirror: kit_mirror.h */
 #include "platform.c"
 #if BOARD_SMK37
@@ -2172,7 +2172,7 @@ static void draw_bar(void)                      /* the top: the engine, what it 
     const char *nm = ENG_NAME[set.eng % NENG] + 2, *pg = g_page == 2u ? "MORE" : g_page == 5u ? "OSC" : g_page == 4u ? "TUNE" : g_page == 3u ? (set.eng == 8u ? "GRAINS" : set.eng == 7u ? "LAYERS" : set.eng == 5u ? "FILTER" : set.eng == 4u ? "DELAY" : "VOICES") : "";
     int32_t sx, sy, xe;
     char nb[12];
-    { uint32_t j; for (j = 0; nm[j] && j < 11u; j++) nb[j] = nm[j] == 'O' ? '`' : nm[j] == 'Y' && set.eng == 4u ? '^' : nm[j]; nb[j] = 0; }   /* every O in an engine's name is the round omega, LYR's Y has its dots: glyphs of their own (tools/gen_font.py) */
+    { uint32_t j; for (j = 0; nm[j] && j < 11u; j++) nb[j] = nm[j] == 'O' ? '`' : nm[j] == 'Y' && set.eng == 4u ? '^' : nm[j]; nb[j] = 0; }   /* every O in an engine's name is the circled O, LYR's Y has its dots: glyphs of their own (tools/gen_font.py) */
     /* a red stripe, the name large beside it */
     if (pa) {
         cv_rect(12, 7, 6, 10, g_stripe);
@@ -2439,7 +2439,7 @@ static void draw_global(void)                   /* the GLOBAL page, all of it */
     draw_text_box(0, 178, 240, &FONT_S, s, C_TXT, 1);
 #endif
     draw_text_box(0, 196, 240, &FONT_S, "REC = TAP   GLO = BACK", C_OFF, 1);
-    draw_text_box(0, 220, 240, &FONT_S, "DR`NE", C_ACC, 1);   /* the firmware's name (` is the round omega) */
+    draw_text_box(0, 220, 240, &FONT_S, "DR`NE", C_ACC, 1);   /* the firmware's name (` is the circled O) */
 }
 
 /* ---- MIDI in: from the main loop, and from app_idle while the screen draws (idle_ok) */

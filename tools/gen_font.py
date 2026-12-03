@@ -8,8 +8,8 @@ Three sizes, each a table of glyphs with 16 levels of grey (felucca_font_t in fi
   FONT_S  16 rows: labels, values, all running text (ASCII 32..126)
   FONT_M  20 rows: the figures in the dials (32..96)
   FONT_L  32 rows: an engine's name, the figures of the second pages (32..96)
-Two glyphs are DRONE's own, in every size: '`' is the round omega (an O with a tick over it and one under), '^' is
-a Y with two dots (LYR). The firmware writes them where an engine's name has O and Y."""
+Two glyphs are DRONE's own, in every size: '`' is the circled O (a small O in a ring, as U+24C4), '^' is a Y with
+two dots (LYR). The firmware writes them where an engine's name has O and Y."""
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -22,25 +22,52 @@ SIZES = [  # name, file, px, rows, where the capitals' top sits, last char, extr
 ]
 
 
+def circled(font, rows, yoff, track):
+    """The circled O: a ring a little taller than the capitals, a small O in its middle. Drawn 8 times the size and
+    brought down, so the ring is smooth at 16 rows."""
+    K = 8
+    hb = font.getbbox("H")
+    cap = hb[3] - hb[1]
+    top = hb[1] + yoff
+    ext = 1 if rows < 32 else 2
+    dia = min(cap + 2 * ext, rows)
+    y0 = max(0, min(rows - dia, top - ext))
+    stroke = max(1.0, font.size / 11.0)
+    adv = dia + 1 + track
+    w = adv + 2 * PAD
+    big = Image.new("L", (w * K, rows * K), 0)
+    d = ImageDraw.Draw(big)
+    x0 = PAD
+    d.ellipse([x0 * K, y0 * K, (x0 + dia) * K - 1, (y0 + dia) * K - 1], outline=255, width=int(round(stroke * K)))
+    small = font.font_variant(size=int(round(font.size * 0.56 * K)))
+    ob = small.getbbox("O")
+    cx, cy = (x0 + dia / 2.0) * K, (y0 + dia / 2.0) * K
+    d.text((cx - (ob[0] + ob[2]) / 2.0, cy - (ob[1] + ob[3]) / 2.0), "O", font=small, fill=255)
+    return adv, w, big.resize((w, rows), Image.LANCZOS)
+
+
 def glyph(font, ch, rows, yoff, track, marks):
     tw, th, dw, dh, dg = marks
+    if ch == "`":
+        adv, w, im = circled(font, rows, yoff, track)
+        return adv, w, pack(im, w, rows)
     base = {"`": "O", "^": "Y"}.get(ch, ch)
     adv = int(round(font.getlength(base))) + track
     w = adv + 2 * PAD
     im = Image.new("L", (w, rows), 0)
     d = ImageDraw.Draw(im)
     d.text((PAD, yoff), base, font=font, fill=255)
-    if ch in "`^":
+    if ch == "^":
         box = font.getbbox(base)
         cx = PAD + (box[0] + box[2]) // 2
-        top, bot = box[1] + yoff, box[3] + yoff
-        if ch == "`":  # ticks: through the O's top and bottom, out to the strip's edges
-            d.rectangle([cx - tw // 2, max(0, top - th), cx - tw // 2 + tw - 1, top + 1], fill=255)
-            d.rectangle([cx - tw // 2, bot - 2, cx - tw // 2 + tw - 1, min(rows - 1, bot + th - 1)], fill=255)
-        else:  # dots: just over the Y's arms
-            y0 = max(0, top - dh - 1)
-            d.rectangle([cx - dg // 2 - dw, y0, cx - dg // 2 - 1, y0 + dh - 1], fill=255)
-            d.rectangle([cx + (dg + 1) // 2, y0, cx + (dg + 1) // 2 + dw - 1, y0 + dh - 1], fill=255)
+        top = box[1] + yoff
+        y0 = max(0, top - dh - 1)  # dots: just over the Y's arms
+        d.rectangle([cx - dg // 2 - dw, y0, cx - dg // 2 - 1, y0 + dh - 1], fill=255)
+        d.rectangle([cx + (dg + 1) // 2, y0, cx + (dg + 1) // 2 + dw - 1, y0 + dh - 1], fill=255)
+    return adv, w, pack(im, w, rows)
+
+
+def pack(im, w, rows):
     px = im.load()
     bpr = (w + 1) // 2
     out = bytearray()
@@ -49,7 +76,7 @@ def glyph(font, ch, rows, yoff, track, marks):
             hi = px[2 * b, y] >> 4
             lo = px[2 * b + 1, y] >> 4 if 2 * b + 1 < w else 0
             out.append(hi << 4 | lo)
-    return adv, w, bytes(out)
+    return bytes(out)
 
 
 def main():
