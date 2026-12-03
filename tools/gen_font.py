@@ -23,15 +23,14 @@ SIZES = [  # name, file, px, rows, where the capitals' top sits, last char, extr
 
 
 def circled(font, rows, yoff, track):
-    """The circled O: a ring a little taller than the capitals, a small O in its middle. Drawn 8 times the size and
+    """The circled O: a ring exactly as tall as the capitals (top and bottom on their lines), a small O in its middle. Drawn 8 times the size and
     brought down, so the ring is smooth at 16 rows."""
     K = 8
     hb = font.getbbox("H")
     cap = hb[3] - hb[1]
     top = hb[1] + yoff
-    ext = 1 if rows < 32 else 2
-    dia = min(cap + 2 * ext, rows)
-    y0 = max(0, min(rows - dia, top - ext))
+    dia = min(cap, rows)
+    y0 = max(0, min(rows - dia, top))
     stroke = max(1.0, font.size / 11.0)
     adv = dia + 1 + track
     w = adv + 2 * PAD
@@ -39,7 +38,7 @@ def circled(font, rows, yoff, track):
     d = ImageDraw.Draw(big)
     x0 = PAD
     d.ellipse([x0 * K, y0 * K, (x0 + dia) * K - 1, (y0 + dia) * K - 1], outline=255, width=int(round(stroke * K)))
-    small = font.font_variant(size=int(round(font.size * 0.56 * K)))
+    small = font.font_variant(size=int(round(font.size * 0.5 * K)))
     ob = small.getbbox("O")
     cx, cy = (x0 + dia / 2.0) * K, (y0 + dia / 2.0) * K
     d.text((cx - (ob[0] + ob[2]) / 2.0, cy - (ob[1] + ob[3]) / 2.0), "O", font=small, fill=255)
