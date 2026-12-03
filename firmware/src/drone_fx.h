@@ -107,6 +107,12 @@ static const uint16_t FX_ER_T[2][5] = {{287, 639, 1036, 1565, 2139}, {375, 683, 
 static const uint8_t FX_ER_S[2][5] = {{0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}};                               /* from which side */
 static const int16_t FX_ER_G[5] = {11469, 9175, 7537, 5898, 4588};                                    /* 0.35 .. 0.14 */
 static uint32_t fx_phase;
+/* a second way in, past the dry sound: only into the tanks (not the early reflections: four times
+ * a grain there is a slap, not a space). GRANUM's sparse
+ * grains go here as well: the tanks' input is set for a held note, and a 10 ms grain every quarter second left its
+ * tail 20 dB under itself, as good as dry. A block of it; emptied as it is taken */
+#define FX_AUXN 256u
+static int32_t fx_aux[2u * FX_AUXN], fx_ax1[2], fx_ax2[2], fx_as[2], fx_ah[2];
 
 static void fx_set(uint32_t space, uint32_t dark, uint32_t freeze, uint32_t size)
 {
@@ -235,19 +241,28 @@ static void fx_process(int32_t *out, uint32_t n)
             }
             x[c] = fx_sat16(v);
         }
+        for (c = 0; c < 2u; c++) {              /* the second way in: as dark as DARK makes the rest (two plain lowpasses) */
+            int32_t v = i < FX_AUXN ? fx_aux[2u * i + c] : 0;
+            if (i < FX_AUXN) fx_aux[2u * i + c] = 0;
+            fx_ax1[c] += (int32_t)(((int64_t)((v << 8) - fx_ax1[c]) * fx_dark) >> 15);
+            fx_ax2[c] += (int32_t)(((int64_t)(fx_ax1[c] - fx_ax2[c]) * fx_dark) >> 15);
+            fx_as[c] += ((fx_ax2[c] >> 8) - fx_as[c]) >> 1;
+        }
         fx_send[0] += (x[0] - fx_send[0]) >> 1;   /* into the tanks; about 5 kHz: what the half rate cannot carry stays out */
         fx_send[1] += (x[1] - fx_send[1]) >> 1;
         if (!(fx_phase++ & 1u)) {
             fx_hold[0] = fx_send[0]; fx_hold[1] = fx_send[1];
+            fx_ah[0] = fx_as[0]; fx_ah[1] = fx_as[1];
             wl = fx_l; wr = fx_r;
         } else {
             int32_t tl = 0, tr = 0, il = (fx_hold[0] + fx_send[0]) >> 1, ir = (fx_hold[1] + fx_send[1]) >> 1;
+            int32_t tl2 = fx_sat16(il + ((fx_ah[0] + fx_as[0]) >> 1)), tr2 = fx_sat16(ir + ((fx_ah[1] + fx_as[1]) >> 1));
             uint32_t k;
             /* into the loop at half level, and out of it doubled: a steady tone that sits on one of the loop's own
              * resonances piles up there to 2.6 times what went in (measured), past what its 16-bit lines hold, and was
              * cut off hard inside the loop: a crackle in the tail, the more the longer SPACE and the steadier the drone */
-            fx_tick(&fx_tank[0], (il + ir) >> 2, (il - ir) >> 2, &tl, &tr);
-            fx_tick(&fx_tank[1], (il + ir) >> 2, (il - ir) >> 2, &tl, &tr);
+            fx_tick(&fx_tank[0], (tl2 + tr2) >> 2, (tl2 - tr2) >> 2, &tl, &tr);
+            fx_tick(&fx_tank[1], (tl2 + tr2) >> 2, (tl2 - tr2) >> 2, &tl, &tr);
             tl *= 2; tr *= 2;
             fx_er[0][fx_erw] = (int16_t)il; fx_er[1][fx_erw] = (int16_t)ir;
             for (k = 0; k < 5u; k++) {

@@ -1403,7 +1403,7 @@ static void engine_i(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     if (!(eng_on & 256u)) return;
     for (v = 0; v < NV; v++) {
         uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16), len = I_LEN[p_igr % NAMT], ivl = I_IVL[p_iden % NAMT], la, ratio;
-        int32_t amp = voice[v].amp, g = voice[v].gate << 8, gn, nx = gr_next[v];
+        int32_t amp = voice[v].amp, g = voice[v].gate << 8, gn, sx, nx = gr_next[v];
         if (voice[v].eng != 8u) continue;
         if (!amp && !g) { for (k = 0; k < GNG; k++) gg[v][k].on = 0; gr_next[v] = 0; continue; }
         for (k = 0; k < NOSC; k++) {            /* DRIFT: as the swarm's oscillators wander (the whole note) */
@@ -1416,6 +1416,8 @@ static void engine_i(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
         la = (len * (16u - (p_ishp > 14u ? 14u : p_ishp))) >> 5;   /* SHAPE: the way in, from half of it to a sixteenth */
         if (la < 32u) la = 32u;
         gn = (int32_t)(len * 256u / ivl);       /* how many sound at once, Q8: together as loud whatever GRAIN and DENSITY */
+        sx = gn < 16 ? 16 : gn;                 /* fewer than one at a time: more of them into the space, so it fills as a held */
+        sx = sx < 256 ? (int32_t)(4096u / g_isqrt((uint32_t)sx)) - 256 : 0;   /* note fills it (to 4 times; Q8, over the 1 that goes anyway) */
         gn = gn < 256 ? 256 : gn > (int32_t)(GNG * 256u) ? (int32_t)(GNG * 256u) : gn;
         gn = (int32_t)(I_GAIN * 16u / g_isqrt((uint32_t)gn));
         for (i = 0; i < n; i++) {
@@ -1454,8 +1456,9 @@ static void engine_i(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
             }
             l = (l * gn) >> 8; r = (r * gn) >> 8;
             l = l > 60000 ? 60000 : l < -60000 ? -60000 : l; r = r > 60000 ? 60000 : r < -60000 ? -60000 : r;
-            out[2u * i] += (((l * (amp >> 8)) >> 15) * vol) >> 15;
-            out[2u * i + 1u] += (((r * (amp >> 8)) >> 15) * vol) >> 15;
+            l = (((l * (amp >> 8)) >> 15) * vol) >> 15; r = (((r * (amp >> 8)) >> 15) * vol) >> 15;
+            out[2u * i] += l; out[2u * i + 1u] += r;
+            if (sx && i < FX_AUXN) { fx_aux[2u * i] += (l * sx) >> 8; fx_aux[2u * i + 1u] += (r * sx) >> 8; }
         }
         gr_next[v] = nx; voice[v].amp = amp;
     }
