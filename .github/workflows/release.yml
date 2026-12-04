@@ -5,9 +5,7 @@
 name: release
 
 on:
-  push:
-    tags: ['v*']
-  workflow_dispatch:
+  workflow_dispatch:           # by hand only: DRONE's releases are made locally for now (a tag v* used to start this)
 
 jobs:
   firmware:

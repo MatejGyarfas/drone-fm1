@@ -2446,7 +2446,7 @@ static void draw_global(void)                   /* the GLOBAL page, all of it */
  * runs from the first moment). The red ring draws itself from the top, clockwise (0.5 s), the small O comes into it,
  * DR and NE come in from left and right (to 1.1 s), then DARK AMBIENT (to 1.4 s). A pause; at 1.9 s the version and who
  * made it (to 2.2 s); and it stands till 3.2 s */
-#define APP_VERSION "V 1.0"
+#define APP_VERSION "V " APP_VER              /* (the release's, tools/build.py) */
 #define SPLASH_MS 3200u
 static uint16_t col_fade(uint16_t c, int32_t a)   /* a colour at a / 16 of itself */
 {

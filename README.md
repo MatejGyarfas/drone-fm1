@@ -5,7 +5,8 @@ Nine engines (SWARM, LAYERS, RESⓄN, CHⓄIR, LŸR, NTRⓄN, ⓄBJECT, FLUCTUS,
 ABYSS, DOOM and CHORALE. Work in progress; so far it has only run in the emulator and as a VST3 plugin, not on a real FM-1.
 
 - Try it in the browser: [FM-1 emulator with DRⓄNE](https://joakimeriksson.github.io/fm1-emu/?fw=link&package=https://raw.githubusercontent.com/MatejGyarfas/drone-fm1/main/release/drone.fwsc&name=DRONE)
-- The package: [`release/drone.fwsc`](release/drone.fwsc)
+- The package: [`release/drone.fwsc`](release/drone.fwsc) (the newest build), and the [releases](https://github.com/MatejGyarfas/drone-fm1/releases). Its identity is `FM-1_946`; it carries Dinghy's update loader, so another firmware installs over it again
+- Made by PHRAGMENTS. A fork of [Dinghy](https://github.com/zvenson/dinghy) by zvenson, which stands on Felucca (Leo Kuroshita) and SLOOP (isod89): see [LICENSING.md](LICENSING.md)
 - GRANUM cuts grains from what the other engines play (the idea of a live granulator, as [GrainBrick](https://github.com/ETRNLIAM/GrainBrick) has it; no samples, none of its code)
 - FLUCTUS is made after the drone voice of [FRASIL](https://github.com/styvesgoupil/frasil) by Styves Goupil (its plan: three layers, CHOIR, PARTIALS, BREATH, each wandering by itself; none of its code)
 - The source: `firmware/src/dinghy.c`, `firmware/src/drone_fx.h`; the plugin: `plugin/` (`./dev.sh plugin`)

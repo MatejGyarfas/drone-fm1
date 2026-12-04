@@ -1,0 +1,10 @@
+{
+  "what": "A dark ambient drone synthesizer. Nine engines: swarms of detuned oscillators, layers, resonators, a choir, grains cut live from what the others play, and more. They run into a reverb from 1.5 seconds to for ever with FREEZE. Keys latch, so a chord stands while you shape it.",
+  "author": "PHRAGMENTS",
+  "kinds": [
+    "synth"
+  ],
+  "play": "https://joakimeriksson.github.io/fm1-emu/?fw=link&package=https://raw.githubusercontent.com/MatejGyarfas/drone-fm1/main/release/drone.fwsc&name=DRONE",
+  "image": "docs/card.png",
+  "color": "#E5352B"
+}
