@@ -7,7 +7,7 @@
  *   keys       play, 4 notes; the notes go out over USB-MIDI too, on the MIDI channel
  *   KNOB 1..4  the swarm (four oscillators a note): SPREAD (unison, detuned, chords, clusters), WARP (they modulate
  *              each other), COLOR (sine to folded), DRIFT (they wander)
- *   EDIT       the MORE page: KNOB 1 MASS (B: nothing), KNOB 2 DRIFT, KNOB 3 ABYSS, KNOB 4 SIZE (the reverb's loop);
+ *   EDIT       the MORE page: KNOB 1 MASS (B: SUB), KNOB 2 DRIFT, KNOB 3 ABYSS, KNOB 4 SIZE (the reverb's loop);
  *              SELECT is ATTACK and ALGORITHM is RELEASE there
  *   ARP        HOLD: the keys switch notes on and off (drones that stay); HOLD off, or ARP held = the drone ends
  *              (switched on with keys down: their notes stay)
@@ -17,7 +17,7 @@
  *   PRESETS    the engine: A SWARM, B LAYERS, C RESON (what sounds goes on sounding, as the other engine plays it)
  *              D CHOIR: KNOB 1 VOWEL (U O A E I), KNOB 2 CHOIR (how many), KNOB 3 SWELL, KNOB 4 MOVE (the vowel wanders); MORE: KNOB 1 THROAT
  *              C RESON: KNOB 1 MODEL (what rings), KNOB 2 RING (how long), KNOB 3 DUST (noise .. strikes), KNOB 4 BRIGHT; MORE: KNOB 1 SUB
- *              B LAYERS: KNOB 1 BOW (the bed towards a bowed double bass), KNOB 2 BED, KNOB 3 AIR, KNOB 4 METAL (how loud each is)
+ *              B LAYERS: KNOB 1 BOW (the bed towards a bowed double bass), KNOB 2 BED, KNOB 3 AIR, KNOB 4 METAL (how loud each is); MORE: KNOB 1 SUB (the sine an octave below, how loud)
  *   PLAY       starts / stops the transport (our own tempo; with a MIDI clock coming in, the master leads)
  *   GLO        the GLOBAL page: KNOB 1 MIDI channel, KNOB 2 SYNC AUTO / INTERNAL, KNOB 3 tempo, KNOB 4 the click,
  *              REC tapped = tap tempo, SELECT pressed = VIBE LINK OFF > ON > CONTROL (FM-1); GLO or HOME = back
@@ -166,7 +166,7 @@ static void all_off(void);
 #include "drone_fx.h"                           /* DARK and SPACE: every engine plays into them */
 
 /* ---- engine B, the layers: every note is four things, each with its own level
- * SUB: a sine an octave below, in the middle, breathing over 17 s (DRIFT: how deep)
+ * SUB: a sine an octave below, in the middle, breathing over 17 s (DRIFT: how deep); SUB on the MORE page: how loud
  * BED: four oscillators in unison (BEAT, which set them 0.03 .. 4 Hz apart, is gone: it was not wanted), two left,
  *   two right; BOW takes them towards a bowed double bass: from sine to saw, the
  *   more the louder the note; the bow's unevenness (the phase shakes a little); and a bass's body: its
@@ -177,7 +177,7 @@ static void all_off(void);
  *   swell in over 1.5 s (no attack) and ring out, the high ones first; each strike sits somewhere else */
 #define NENG 9u
 static const char *const ENG_NAME[NENG] = {"A SWARM", "B LAYERS", "C RESON", "D CHOIR", "E LYR", "F NTRON", "G OBJECT", "H FLUCTUS", "I GRANUM"};   /* (E: drawn with two dots over its Y) */
-static volatile uint32_t p_engine, p_bbed, p_bair, p_bmetal, p_btone;
+static volatile uint32_t p_engine, p_bsub = 16, p_bbed, p_bair, p_bmetal, p_btone;
 static uint32_t eng_on;                         /* bit e: engine e has a voice sounding (the ISR's) */
 static uint8_t v_eng[NV];                       /* the engine each voice was in last block: one that changes hands starts clean */
 static volatile uint32_t full_hit;              /* counts the notes that found no voice free */
@@ -212,7 +212,7 @@ static void engine_b(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     uint32_t v, i, k;
     int32_t hk, ba, sg[2];                      /* BOW: the bass (all of it by 6), the celli (from 5 to 11), the violins (from 10) */
     const uint32_t bt = 0;                      /* (BEAT was here: SPREAD's first nine places. Now always the first: unison) */
-    bg[0] = 32768;                              /* (SUB: always all of it) */
+    bg[0] += ((int32_t)(p_bsub * 2048u) - bg[0]) / 4;   /* SUB: none .. all of it (all: as it always was) */
     if (n > 256u) n = 256u;
     for (i = 0; i < 2u * n; i++) bbuf[i] = 0;
     bt_cur += ((int32_t)(p_btone * 1024u) - bt_cur) / 4;   /* (BOW: 0..32) */
@@ -2046,7 +2046,7 @@ static int quiet(void)                          /* nothing sounds, not even a re
 #include "kit_backup.h"                         /* the backup page: settings, blobs, slots to a file and back */
 
 /* ---- what survives a power-off (add yours, up to SECTOR_MAX bytes) */
-#define SET_VER 35u
+#define SET_VER 36u
 static struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, pad, spread, warp, color, drift, att, rel, space, dark, size, horn, mass, eng, bsub, bbed, bair, bmetal, btone, abyss, cmodel, cring, cdust, cbright, csub, dvowel, dchoir, dbreath, dmove, dthroat, dharm, dghost, doom, esharp, efm, etime, efb, esrc, emix, erate, edepth, etune[8], edrive, edist, eslot, eslots[8][8], fshape, fdet, fcut, fres, fmode, frate, fdepth, fnoise, fint, fdrive, fsync, fpwm, fpwr, gbody, gexc, gpress, gdamp, gscale, hch, hpa, hbr, hmo, htim, hdet, hstr, hgla, htide, igr, iden, ispr, isca, isrc, iscan, irev, ishp, ilock; } set = {0, 0, SET_VER, 0, 120, 0, 0, 0, 5, 0, 8, 3, 3, 5, 12, 0, 7, 0, 8, 0, 0, 12, 10, 6, 12, 0, 0, 20, 4, 8, 8, 12, 10, 0, 8, 6, 0, 0, 0, 3, 4, 9, 9, 0, 10, 3, 5, {0, 1, 56, 57, 96, 98, 120, 152}, 0, 12, 0, {{0}}, 16, 4, 14, 6, 0, 2, 4, 0, 2, 0, 0, 0, 4, 0, 0, 8, 10, 8, 10, 10, 6, 8, 8, 8, 0, 8, 6, 10, 10, 6, 0, 0, 8, 0, 0, 0};
 static void set_c_defaults(void) { set.cmodel = 0; set.cring = 20; set.cdust = 4; set.cbright = 8; set.csub = 8; }   /* harmonics, ringing 5 s or so */
 static void set_d_defaults(void) { set.dvowel = 12; set.dchoir = 10; set.dbreath = 0; set.dmove = 8; set.dthroat = 6; set.dharm = 0; set.dghost = 0; }   /* between O and A, a low throat */
@@ -2080,7 +2080,7 @@ static void set_g_defaults(void) { set.gbody = 0; set.gexc = 0; set.gpress = 8; 
 static void set_defaults(void)                  /* the sound as it comes: detuned 0.5 Hz, a little colour and drift, SPACE 30 s, SIZE 8 */
 {
     set.spread = 5; set.warp = 0; set.color = 8; set.drift = 3; set.att = 3; set.rel = 5; set.space = 12; set.dark = 0; set.size = 7; set.horn = 0; set.mass = 8;
-    set.eng = 0; set.bsub = 0; set.bbed = 12; set.bair = 10; set.bmetal = 6; set.btone = 12; set.abyss = 0;
+    set.eng = 0; set.bsub = 16; set.bbed = 12; set.bair = 10; set.bmetal = 6; set.btone = 12; set.abyss = 0;
     set_c_defaults(); set_d_defaults(); set_e_defaults(); set_f_defaults(); set_g_defaults(); set_h_defaults(); set_i_defaults();
 }
 
@@ -2100,7 +2100,6 @@ static void set_check(void)
     if (set.gbody >= NBODY || set.gexc > 16u || set.gpress >= NAMT || set.gdamp >= NAMT || set.gscale >= NAMT) set_g_defaults();
     if (set.hch >= NAMT || set.hpa >= NAMT || set.hbr >= NAMT || set.hmo >= NAMT || set.htim >= NAMT || set.hdet >= NAMT || set.hstr >= NAMT || set.hgla >= NAMT || set.htide >= NAMT) set_h_defaults();
     if (set.igr >= NAMT || set.iden >= NAMT || set.ispr >= NAMT || set.isca >= NAMT || set.isrc > 1u || set.iscan >= NAMT || set.irev >= NAMT || set.ishp >= NAMT || set.ilock > 1u) set_i_defaults();
-    set.bsub = 0;                               /* (this byte was SUB's level, then BEAT: unused now, kept so the settings stay as long) */
     if (set.space >= FX_NSPACE) set.space = 12;
     if (set.dark >= NAMT) set.dark = 0;       /* (this byte was DARK: now CHORALE) */
     if (set.doom > 32u) set.doom = 0;
@@ -2109,31 +2108,32 @@ static void set_check(void)
 static void set_load(void)
 {
     if (!settings_load(&set, sizeof set) && set.ver == SET_VER) ;
-    else if (!settings_load(&set, 149u) && set.ver == 34u) { set.ver = SET_VER; set_i_defaults(); }   /* before engine I */
-    else if (!settings_load(&set, 140u) && set.ver == 33u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); }   /* before engine H */
-    else if (!settings_load(&set, 140u) && set.ver == 32u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; }   /* before RESON woke as HARMONIC: whatever was saved, it starts there once */
-    else if (!settings_load(&set, 140u) && set.ver == 31u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); }   /* before DOOM had 32 steps: what was saved keeps its sound */
-    else if (!settings_load(&set, 140u) && set.ver == 30u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; }   /* before DRIFT came at 3: whatever was saved, it starts there once */
-    else if (!settings_load(&set, 140u) && set.ver == 29u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.btone = (uint8_t)(set.btone * 2u); }   /* before BOW had 32 steps: what was saved keeps its sound */
-    else if (!settings_load(&set, 140u) && set.ver == 28u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); }   /* before ABYSS came off (0): whatever was saved, it starts off once */
-    else if (!settings_load(&set, 140u) && set.ver == 27u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set.gbody = (uint8_t)((set.gbody + 4u) / 8u); }   /* before BODY was five bodies and nothing between */
-    else if (!settings_load(&set, 140u) && set.ver == 26u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set.gbody = (uint8_t)((set.gbody + 4u) / 8u); set.gexc = set.gexc > 16u ? (uint8_t)(set.gexc - 16u) : 0; }   /* before EXCITE began at the rub */
-    else if (!settings_load(&set, 135u) && set.ver == 25u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); }   /* before engine G */
-    else if (!settings_load(&set, 135u) && set.ver == 24u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); }
-    else if (!settings_load(&set, 132u) && set.ver == 23u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set.fsync = 0; set.fpwm = 0; set.fpwr = 4; }   /* before SYNC and PWM */
-    else if (!settings_load(&set, 122u) && set.ver == 22u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); }   /* before engine F */
-    else if (!settings_load(&set, 57u) && set.ver == 21u) { uint32_t k; set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set_slot_defaults(); for (k = 0; k < 8u; k++) set.eslots[0][k] = set.etune[k]; }   /* before the tunings' memories: the one there was is the first */
-    else if (!settings_load(&set, 55u) && set.ver == 20u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set.edrive = 0; set.edist = 12; set_slot_defaults(); }   /* before LYR's DRIVE */
-    else if (!settings_load(&set, 39u) && set.ver == 19u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set_e_defaults(); }   /* before engine E */
-    else if (!settings_load(&set, 38u) && set.ver == 18u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set.doom = 0; set_e_defaults(); }   /* before DOOM on ALGORITHM */
-    else if (!settings_load(&set, 36u) && set.ver == 17u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set.dbreath = set.dharm = set.dghost = 0; set.doom = 0; set_e_defaults(); }   /* before SWELL, HARMONY, GHOST */
-    else if (!settings_load(&set, 31u) && set.ver == 16u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set_d_defaults(); set.doom = 0; set_e_defaults(); }   /* before engine D: all but its own */
-    else if (!settings_load(&set, 26u) && set.ver == 15u) { set.ver = SET_VER; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set_c_defaults(); set_d_defaults(); set.doom = 0; set_e_defaults(); }   /* before engine C */
+    else if (!settings_load(&set, sizeof set) && set.ver == 35u) { set.ver = SET_VER; set.bsub = 16; }   /* before LAYERS' SUB had a level (that byte was BEAT): all of it, as it sounded */
+    else if (!settings_load(&set, 149u) && set.ver == 34u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); }   /* before engine I */
+    else if (!settings_load(&set, 140u) && set.ver == 33u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); }   /* before engine H */
+    else if (!settings_load(&set, 140u) && set.ver == 32u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; }   /* before RESON woke as HARMONIC: whatever was saved, it starts there once */
+    else if (!settings_load(&set, 140u) && set.ver == 31u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); }   /* before DOOM had 32 steps: what was saved keeps its sound */
+    else if (!settings_load(&set, 140u) && set.ver == 30u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; }   /* before DRIFT came at 3: whatever was saved, it starts there once */
+    else if (!settings_load(&set, 140u) && set.ver == 29u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.btone = (uint8_t)(set.btone * 2u); }   /* before BOW had 32 steps: what was saved keeps its sound */
+    else if (!settings_load(&set, 140u) && set.ver == 28u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); }   /* before ABYSS came off (0): whatever was saved, it starts off once */
+    else if (!settings_load(&set, 140u) && set.ver == 27u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set.gbody = (uint8_t)((set.gbody + 4u) / 8u); }   /* before BODY was five bodies and nothing between */
+    else if (!settings_load(&set, 140u) && set.ver == 26u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set.gbody = (uint8_t)((set.gbody + 4u) / 8u); set.gexc = set.gexc > 16u ? (uint8_t)(set.gexc - 16u) : 0; }   /* before EXCITE began at the rub */
+    else if (!settings_load(&set, 135u) && set.ver == 25u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); }   /* before engine G */
+    else if (!settings_load(&set, 135u) && set.ver == 24u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); }
+    else if (!settings_load(&set, 132u) && set.ver == 23u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set.fsync = 0; set.fpwm = 0; set.fpwr = 4; }   /* before SYNC and PWM */
+    else if (!settings_load(&set, 122u) && set.ver == 22u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); }   /* before engine F */
+    else if (!settings_load(&set, 57u) && set.ver == 21u) { uint32_t k; set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set_slot_defaults(); for (k = 0; k < 8u; k++) set.eslots[0][k] = set.etune[k]; }   /* before the tunings' memories: the one there was is the first */
+    else if (!settings_load(&set, 55u) && set.ver == 20u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set.edrive = 0; set.edist = 12; set_slot_defaults(); }   /* before LYR's DRIVE */
+    else if (!settings_load(&set, 39u) && set.ver == 19u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set_e_defaults(); }   /* before engine E */
+    else if (!settings_load(&set, 38u) && set.ver == 18u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set.doom = 0; set_e_defaults(); }   /* before DOOM on ALGORITHM */
+    else if (!settings_load(&set, 36u) && set.ver == 17u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set.dbreath = set.dharm = set.dghost = 0; set.doom = 0; set_e_defaults(); }   /* before SWELL, HARMONY, GHOST */
+    else if (!settings_load(&set, 31u) && set.ver == 16u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set_d_defaults(); set.doom = 0; set_e_defaults(); }   /* before engine D: all but its own */
+    else if (!settings_load(&set, 26u) && set.ver == 15u) { set.ver = SET_VER; set.bsub = 16; set_i_defaults(); set_h_defaults(); set.cmodel = 0; set.doom = (uint8_t)(set.doom * 2u); set.drift = 3; set.abyss = 0; set.btone = (uint8_t)(set.btone * 2u); set_g_defaults(); set_f_defaults(); set_c_defaults(); set_d_defaults(); set.doom = 0; set_e_defaults(); }   /* before engine C */
     else {                                      /* 0.5 kept the octave and the channel only */
         struct { uint8_t oct, ch; } old;
         uint8_t oct = 0, ch = 0;
         if (!settings_load(&old, sizeof old)) oct = old.oct, ch = old.ch;
-        set.oct = oct; set.ch = ch; set.ver = SET_VER; set_g_defaults(); set.sync_int = 0; set.tempo = 120; set.click = 0; set.link = 0;
+        set.oct = oct; set.ch = ch; set.ver = SET_VER; set.bsub = 16; set_g_defaults(); set.sync_int = 0; set.tempo = 120; set.click = 0; set.link = 0;
         set_defaults();
     }
     set_check();
@@ -2141,7 +2141,7 @@ static void set_load(void)
 static void synth_apply(void)                   /* the settings to the sound */
 {
     p_spread = set.spread; p_warp = set.warp; p_color = set.color; p_drift = set.drift; p_horn = set.horn; p_mass = set.mass;
-    p_engine = set.eng; p_bbed = set.bbed; p_bair = set.bair; p_bmetal = set.bmetal; p_btone = set.btone; p_abyss = set.abyss; p_chor = set.dark; p_doom = set.doom;   /* (for all that sounds; LYR and NTRON have a DRIVE of their own besides, on ALGORITHM while they are on the screen) */
+    p_engine = set.eng; p_bsub = set.bsub; p_bbed = set.bbed; p_bair = set.bair; p_bmetal = set.bmetal; p_btone = set.btone; p_abyss = set.abyss; p_chor = set.dark; p_doom = set.doom;   /* (for all that sounds; LYR and NTRON have a DRIVE of their own besides, on ALGORITHM while they are on the screen) */
     p_cmodel = set.cmodel; p_cring = set.cring; p_cdust = set.cdust; p_cbright = set.cbright; p_csub = set.csub;
     p_dvowel = set.dvowel; p_dchoir = set.dchoir; p_dswell = set.dbreath; p_dharm = set.dharm; p_dghost = set.dghost; p_dmove = set.dmove; p_dthroat = set.dthroat;
     p_esharp = set.esharp; p_efm = set.efm; p_etime = set.etime; p_efb = set.efb; p_esrc = set.esrc; p_emix = set.emix; p_erate = set.erate; p_edepth = set.edepth; p_edrive = set.edrive; p_edist = set.edist;
@@ -2319,7 +2319,7 @@ static char *put_time(char *p, uint32_t ms)     /* 300, 1.5S, 25S */
 static void draw_dials(void)                    /* KNOB 1..4, as they sit over the screen; on the MORE page: what they set there */
 {
     static const char *const NAME[4][NENG][4] = {{{"SPREAD", "WARP", "COLOR", "HORN"}, {"BOW", "BED", "AIR", "METAL"}, {"MODEL", "RING", "DUST", "BRIGHT"}, {"VOWEL", "CHOIR", "SWELL", "MOVE"}, {"SHARP", "FM", "TIME", "FEEDBK"}, {"SHAPE", "DETUNE", "CUTOFF", "RESO"}, {"BODY", "EXCITE", "PRESS", "DAMP"}, {"CHOIR", "PARTIAL", "BREATH", "MOTION"}, {"GRAIN", "DENSITY", "SPRAY", "SCALE"}},
-                                                 {{"MASS", "DRIFT", "ABYSS", "SIZE"}, {"", "DRIFT", "ABYSS", "SIZE"}, {"SUB", "DRIFT", "ABYSS", "SIZE"}, {"THROAT", "DRIFT", "ABYSS", "SIZE"}, {"SOURCE", "DRIFT", "ABYSS", "SIZE"}, {"OSC 2", "DRIFT", "ABYSS", "SIZE"}, {"SCALE", "DRIFT", "ABYSS", "SIZE"}, {"TIMBRE", "DRIFT", "ABYSS", "SIZE"}, {"SOURCE", "DRIFT", "ABYSS", "SIZE"}},
+                                                 {{"MASS", "DRIFT", "ABYSS", "SIZE"}, {"SUB", "DRIFT", "ABYSS", "SIZE"}, {"SUB", "DRIFT", "ABYSS", "SIZE"}, {"THROAT", "DRIFT", "ABYSS", "SIZE"}, {"SOURCE", "DRIFT", "ABYSS", "SIZE"}, {"OSC 2", "DRIFT", "ABYSS", "SIZE"}, {"SCALE", "DRIFT", "ABYSS", "SIZE"}, {"TIMBRE", "DRIFT", "ABYSS", "SIZE"}, {"SOURCE", "DRIFT", "ABYSS", "SIZE"}},
                                                  {{"", "", "", ""}, {"", "", "", ""}, {"", "", "", ""}, {"HARMONY", "GHOST", "", ""}, {"MIX", "RATE", "DEPTH", "DIST"}, {"MODE", "PULSE", "DEPTH", "NOISE"}, {"", "", "", ""}, {"DETUNE", "STRETCH", "GLASS", "TIDE"}, {"SCAN", "REVERSE", "SHAPE", "LOCK"}},
                                                  {{"", "", "", ""}, {"", "", "", ""}, {"", "", "", ""}, {"", "", "", ""}, {"", "", "", ""}, {"SYNC", "PWM", "SPEED", ""}, {"", "", "", ""}, {"", "", "", ""}, {"", "", "", ""}}};
     uint32_t val[4] = {0, 0, 0, 0}, max[4] = {16, 16, 16, 16}, k, more = g_page == 2u, pg = g_page == 5u ? 3u : g_page == 3u ? 2u : more;
@@ -2340,7 +2340,7 @@ static void draw_dials(void)                    /* KNOB 1..4, as they sit over t
     if (pg == 3u) { val[0] = set.fsync; val[1] = set.fpwm; val[2] = set.fpwr; }
     else if (pg == 2u) { if (set.eng == 8u) { val[0] = set.iscan; val[1] = set.irev; val[2] = set.ishp; val[3] = set.ilock; max[3] = 1; } else if (set.eng == 7u) { val[0] = set.hdet; val[1] = set.hstr; val[2] = set.hgla; val[3] = set.htide; } else if (set.eng == 5u) { val[0] = set.fmode; val[1] = set.frate; val[2] = set.fdepth; val[3] = set.fnoise; } else if (set.eng == 4u) { val[0] = set.emix; val[1] = set.erate; val[2] = set.edepth; val[3] = set.edist; } else { val[0] = set.dharm; val[1] = set.dghost; } }
     else if (more) {
-        if (set.eng == 8u) { val[0] = set.isrc; max[0] = 1; } else if (set.eng == 7u) { val[0] = set.htim; max[0] = 16; } else if (set.eng == 6u) { val[0] = set.gscale; max[0] = 16; } else if (set.eng == 5u) { val[0] = set.fint; max[0] = 6; } else if (set.eng == 4u) { val[0] = set.esrc; max[0] = 16; } else if (set.eng == 3u) { val[0] = set.dthroat; max[0] = 16; } else if (set.eng == 2u) { val[0] = set.csub; max[0] = 16; } else if (set.eng == 1u) { val[0] = 0; max[0] = 8; } else { val[0] = set.mass; max[0] = 16; }
+        if (set.eng == 8u) { val[0] = set.isrc; max[0] = 1; } else if (set.eng == 7u) { val[0] = set.htim; max[0] = 16; } else if (set.eng == 6u) { val[0] = set.gscale; max[0] = 16; } else if (set.eng == 5u) { val[0] = set.fint; max[0] = 6; } else if (set.eng == 4u) { val[0] = set.esrc; max[0] = 16; } else if (set.eng == 3u) { val[0] = set.dthroat; max[0] = 16; } else if (set.eng == 2u) { val[0] = set.csub; max[0] = 16; } else if (set.eng == 1u) { val[0] = set.bsub; max[0] = 16; } else { val[0] = set.mass; max[0] = 16; }
         val[1] = set.drift; max[1] = 16; val[2] = set.abyss; max[2] = 16; val[3] = set.size + 1u; max[3] = FX_NSIZE;
     }
     else if (set.eng == 8u) { val[0] = set.igr; val[1] = set.iden; val[2] = set.ispr; val[3] = set.isca; }
@@ -2892,7 +2892,7 @@ static void app_main(void)
                 TURN(ENC_KNOB4, set.horn, NAMT)
                 if (chg) draw_params();
             } else {
-                if (set.eng == 8u) { TURN(ENC_KNOB1, set.isrc, 2u) } else if (set.eng == 7u) { TURN(ENC_KNOB1, set.htim, NAMT) } else if (set.eng == 6u) { TURN(ENC_KNOB1, set.gscale, NAMT) } else if (set.eng == 5u) { TURN(ENC_KNOB1, set.fint, 7u) } else if (set.eng == 4u) { TURN(ENC_KNOB1, set.esrc, NAMT) } else if (set.eng == 3u) { TURN(ENC_KNOB1, set.dthroat, NAMT) } else if (set.eng == 2u) { TURN(ENC_KNOB1, set.csub, NAMT) } else if (set.eng == 1u) { link_enc_take(ENC_KNOB1); }   /* (LAYERS: KNOB 1 sets nothing here) */ else { TURN(ENC_KNOB1, set.mass, NAMT) }
+                if (set.eng == 8u) { TURN(ENC_KNOB1, set.isrc, 2u) } else if (set.eng == 7u) { TURN(ENC_KNOB1, set.htim, NAMT) } else if (set.eng == 6u) { TURN(ENC_KNOB1, set.gscale, NAMT) } else if (set.eng == 5u) { TURN(ENC_KNOB1, set.fint, 7u) } else if (set.eng == 4u) { TURN(ENC_KNOB1, set.esrc, NAMT) } else if (set.eng == 3u) { TURN(ENC_KNOB1, set.dthroat, NAMT) } else if (set.eng == 2u) { TURN(ENC_KNOB1, set.csub, NAMT) } else if (set.eng == 1u) { TURN(ENC_KNOB1, set.bsub, NAMT) } else { TURN(ENC_KNOB1, set.mass, NAMT) }
                 TURN(ENC_KNOB2, set.drift, NAMT)
                 TURN(ENC_KNOB3, set.abyss, NAMT)
                 TURN(ENC_KNOB4, set.size, FX_NSIZE)
