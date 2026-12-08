@@ -1724,10 +1724,11 @@ static void chorale(int32_t *out, uint32_t n, uint32_t scale)
 #define LIM_HOLD 172u                           /* blocks: 1 s */
 typedef struct { int32_t env; uint32_t g, hold; } lim_t;   /* the level it has seen (held 1 s, then it forgets in 1.5 s), the gain now (Q16) */
 static lim_t lim_in = {0, 65536u, 0}, lim_out = {0, 65536u, 0};
-/* A save erases flash with the interrupts off, about 50 ms: no sound is made meanwhile. It used to wait only till no
- * note sounded, so with a tail still in the space it cut a hole into it: a pop a second after the key was let go
- * (heard on the first real FM-1; the emulator's erase takes no time). Now it waits till nothing comes out at all; and
- * where that does not come (a long SPACE, FREEZE), after 20 s the way out is closed softly, the save made, and opened */
+/* A save erases flash with the interrupts off, about 50 ms: no sound is made meanwhile. It used to come by itself,
+ * two seconds after a change once no note sounded, and with a tail still in the space it cut a hole into it: a pop
+ * a second after the key was let go (heard on the first real FM-1; the emulator's erase takes no time). Now nothing
+ * is saved by itself: SAVE held half a second saves (the screen says SAVED; the button is lit while something is not
+ * saved). Where something still comes out then, the way out is closed softly, the save made, and opened again */
 static volatile uint32_t sv_duck, sv_still, sv_shut;   /* close it; blocks of silence in a row; blocks it has been shut */
 static int32_t sv_gain = 32768;
 /* The gain is where the loudest moment of the last second and a half would just fit, and it goes there smoothly
@@ -2181,7 +2182,7 @@ static char *put_bpm(char *p, uint32_t bpm10)
 }
 
 static uint16_t g_stripe = RGB(229, 53, 43);    /* the stripe by the name: red, and breathing while this engine sounds */
-static uint16_t g_engs; static uint8_t g_full;                  /* the engines that sound (bit e), and: a note just found no voice free */
+static uint16_t g_engs; static uint8_t g_full, g_saved;                  /* the engines that sound (bit e), and: a note just found no voice free */
 static uint8_t g_touch = 255, g_hold, g_page, g_esel; /* (g_page: 2 = the MORE page) */           /* the knob turned last (KNOB 1..4: 0..3); HOLD and the octave, for the bar */
 static int8_t g_oct;
 
@@ -2288,7 +2289,8 @@ static void draw_bar(void)                      /* the top: the engine, what it 
     *p = 0;
     cv_text_at(128, pa ? 4 : 9, 100, &FONT_S, s, C_OFF, 2);
     if (g_hold) cv_text_at(96, pa ? 4 : 9, 124 - text_w(&FONT_S, s), &FONT_S, "HOLD", C_ACC, 2);   /* (left of the figure, a space between) */
-    if (g_full) cv_text_at(128, pa ? 22 : 34, 100, &FONT_S, "FULL", C_ACC, 2);   /* all four voices are held: the note did not sound */
+    if (g_saved) cv_text_at(128, pa ? 22 : 34, 100, &FONT_S, "SAVED", C_TXT, 2);   /* SAVE held: it is in the memory now */
+    else if (g_full) cv_text_at(128, pa ? 22 : 34, 100, &FONT_S, "FULL", C_ACC, 2);   /* all four voices are held: the note did not sound */
     else if (g_engs & ~(1u << set.eng)) {       /* other engines sound under this one: their names, cut short (this one's stripe says its own) */
         int32_t x = 228, w, y = pa ? 22 : 34;
         uint32_t e, more = 0, j;
@@ -2602,7 +2604,7 @@ static void app_main(void)
     uint32_t prev = 0, k, t_change = 0, dirty = 0, lit_drawn = ~0u, oth_drawn = 0, status_drawn = ~0u;
     uint32_t midi_drawn = ~0u, page = 0, page_drawn = ~0u;   /* page: 0 the keyboard, 1 GLOBAL */
     uint8_t held[27] = {255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};   /* the note each key plays (NO_NOTE, as now with HOLD on: none to stop when it is let go) */
-    uint32_t full_seen = 0, full_t = 0, full_on = 0, sv_wait = 0;
+    uint32_t full_seen = 0, full_t = 0, full_on = 0, sv_req = 0, save_t = 0, saved_on = 0, saved_t = 0;
 #ifdef DRONE_PLUGIN
     uint32_t splash = 0, splash_t0 = 0;         /* (the plugin opens on its screen) */
 #else
@@ -2725,7 +2727,9 @@ static void app_main(void)
             }
             drop = 0;
         }
-        if (b & (1u << BTN_SAVE)) { save_down = 1; save_used = 0; }
+        if (b & (1u << BTN_SAVE)) { save_down = 1; save_used = 0; save_t = fm1_ms; }
+        if (save_down && !save_used && fm1_ms - save_t > 500u) { sv_req = 1; save_used = 2; }   /* held: everything is saved (below) */
+        if ((rel & (1u << BTN_SAVE)) && save_down && save_used == 1u) sv_req = 1;   /* (LYR: a tuning put into a memory is saved with it) */
         if (rel & (1u << BTN_SAVE)) {           /* LYR: SAVE tapped: the next of the eight tunings */
             if (save_down && !save_used && set.eng == 4u) {
                 uint32_t j;
@@ -2926,7 +2930,7 @@ static void app_main(void)
         {                                       /* SAVE: lit while the tuning is not what its memory holds */
             uint32_t j, mod = 0;
             for (j = 0; j < 8u; j++) mod |= set.etune[j] != set.eslots[set.eslot & 7u][j];
-            fm1_led_key(BTN_SAVE, set.eng == 4u && mod);
+            fm1_led_key(BTN_SAVE, dirty || (set.eng == 4u && mod));   /* (and, in every engine: while something is not saved) */
         }
         fm1_led_key(BTN_FX, freeze);
         {
@@ -2963,8 +2967,9 @@ static void app_main(void)
             for (k = 0; k < NV; k++) if (voice[k].gate) em |= 1u << voice[k].eng;
             if (fh != full_seen) { full_seen = fh; full_t = fm1_ms; full_on = 1; }
             if (full_on && fm1_ms - full_t > 1000u) full_on = 0;
-            g_engs = (uint16_t)em; g_full = (uint8_t)full_on;
-            if ((st = (uint32_t)(oct + 3) | (uint32_t)set.ch << 4 | hold << 12 | em << 13 | full_on << 20 | (uint32_t)set.eng << 21) != status_drawn) { status_drawn = st; draw_status(oct, set.ch, hold); }
+            if (saved_on && fm1_ms - saved_t > 1200u) saved_on = 0;
+            g_engs = (uint16_t)em; g_full = (uint8_t)full_on; g_saved = (uint8_t)saved_on;
+            if ((st = (uint32_t)(oct + 3) | (uint32_t)set.ch << 4 | hold << 12 | em << 13 | full_on << 20 | (uint32_t)set.eng << 21 | saved_on << 27) != status_drawn) { status_drawn = st; draw_status(oct, set.ch, hold); }
             {                                   /* the stripe by the name breathes while this engine sounds (2.4 s, down to a third) */
                 uint32_t l = em >> set.eng & 1u ? 84u + (((uint32_t)(sine(fm1_ms * 1789569u) + 32767) * 172u) >> 16) : 256u;
                 uint16_t c = RGB((229u * l) >> 8, (53u * l) >> 8, (43u * l) >> 8);
@@ -2976,16 +2981,15 @@ static void app_main(void)
         }
         idle_ok = 0;
 
-        if (dirty && quiet() && !clk_run && fm1_ms - t_change > 2000u) {   /* 2 s after the change, no note and stopped (an
-                                                 * erase stalls the sound and the clock): when nothing comes out any more
-                                                 * (a quarter second of it), or, after 20 s of waiting for that, with the
+        (void)t_change;                         /* (when something was last changed: the save by itself went by it) */
+        if (sv_req) {                           /* SAVE held: at once where nothing comes out (a quarter second of it), else with the
                                                  * way out closed for the moment (six blocks shut: what was on its way is out) */
-            if (!sv_wait) sv_wait = fm1_ms ? fm1_ms : 1u;   /* (never later than now: the difference below is unsigned) */
             if (sv_still >= 43u || sv_shut >= 6u) {
                 set_check();
                 settings_save(&set, sizeof set);
-                dirty = 0; sv_duck = 0; sv_wait = 0;
-            } else if (fm1_ms - sv_wait > 20000u) sv_duck = 1;
-        } else { sv_duck = 0; sv_wait = 0; }
+                dirty = 0; sv_req = 0; sv_duck = 0;
+                saved_on = 1; saved_t = fm1_ms;
+            } else sv_duck = 1;
+        } else sv_duck = 0;
     }
 }

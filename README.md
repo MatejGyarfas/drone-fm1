@@ -9,6 +9,7 @@ ABYSS, DOOM and CHORALE. Work in progress; so far it has only run in the emulato
 - Made by PHRAGMENTS. A fork of [Dinghy](https://github.com/zvenson/dinghy) by zvenson, which stands on Felucca (Leo Kuroshita) and SLOOP (isod89): see [LICENSING.md](LICENSING.md)
 - GRANUM cuts grains from what the other engines play (the idea of a live granulator, as [GrainBrick](https://github.com/ETRNLIAM/GrainBrick) has it; no samples, none of its code)
 - FLUCTUS is made after the drone voice of [FRASIL](https://github.com/styvesgoupil/frasil) by Styves Goupil (its plan: three layers, CHOIR, PARTIALS, BREATH, each wandering by itself; none of its code)
+- Nothing is saved by itself: hold **SAVE** half a second (the screen says SAVED; the button is lit while something is not saved). A save stops the sound for a moment on the FM-1, so it comes when you ask for it
 - The source: `firmware/src/dinghy.c`, `firmware/src/drone_fx.h`; the plugin: `plugin/` (`./dev.sh plugin`)
 
 What follows is Dinghy's own README, which describes the template underneath.
