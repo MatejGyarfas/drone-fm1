@@ -553,6 +553,19 @@ static int32_t d_a[DNC];
 static int16_t d_sin[4096];                     /* a turn of sine: two looked up a band a sample (made once, from sine()) */
 static int32_t d_nrm = 32768;                   /* a chord is no louder than a note (see engine_d) */
 static uint8_t d_act[DNC], d_bus[DNC];          /* (d_bus: where each band sits: 0 the middle, 1 left, 2 right) */
+/* The FM-1 has the time for about thirty bands at once: one note. Two notes (fifty) came late, block after block: a
+ * rattle (heard on the first real FM-1). So all the notes that sound share what one note may have, each by how loud
+ * it is just now: a note that fades gives up its upper bands one by one as it goes, the one that comes takes them
+ * as it rises, and a chord held is duller than a note, never broken. D_PRI: which bands a note keeps first (its
+ * first twelve harmonics, the basses' first four, the next eight, a few of each HARMONY and the GHOST, the rest) */
+#ifdef DRONE_PLUGIN
+#define D_BUDGET (DNC * NV)                     /* (a computer has the time: every note all its bands) */
+#else
+#define D_BUDGET 32u
+#endif
+#define D_MIN 6u
+static const uint8_t D_PRI[DNC] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 32, 33, 34, 35, 12, 13, 14, 15, 16, 17, 18, 19, 40, 41, 42, 43, 50, 51, 52, 53, 60, 61, 62, 63, 70, 71, 72, 36, 37, 38, 39, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 44, 45, 46, 47, 48, 49, 54, 55, 56, 57, 58, 59, 64, 65, 66, 67, 68, 69, 73, 74, 75};
+static uint8_t d_allow[DNC];
 static uint32_t dhc[NV][3];                     /* HARMONY: where each is over the note (Q16), and where he goes */
 static uint8_t dht[NV][3] = {{4, 2, 7}, {4, 2, 7}, {4, 2, 7}, {4, 2, 7}};
 static uint32_t g_isqrt(uint32_t x);
@@ -580,6 +593,10 @@ static void d_curve(uint32_t cnt)               /* the next cnt points of the th
 }
 
 static uint32_t d_warm;
+#ifdef D_DBG
+#include <stdio.h>
+static uint32_t d_dbg_blk, d_dbg_sum, d_dbg_max;
+#endif
 static void d_wake(void)                        /* every block from power-on, till the tables are made: the sine a few hundred a block, then the
                                                  * curves (all at once in the block of the first note, that block came late) */
 {
@@ -591,8 +608,11 @@ static void d_wake(void)                        /* every block from power-on, ti
 }
 static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int32_t att, int32_t rel, int32_t drift)
 {
-    uint32_t v, i, k, s, pw = 0;
+    uint32_t v, i, k, s, pw = 0, wtot = 0;
     int32_t choir, swell, harm, ghost, relw, thr, n0 = d_nrm, ns;
+#ifdef D_DBG
+    uint32_t d_dbg_now = 0;
+#endif
     if (n > 256u) n = 256u;
     /* A choir's level wavers by itself (every band comes and goes), and four notes of it lay 4 dB over what the way out
      * holds, so the leveller there was at it all the time: heard, a hand that never leaves the fader. A chord is now
@@ -624,11 +644,21 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     if (d_warm < 4096u + 2u * DEN) return;      /* (its tables are not made yet: the first tenth of a second after power-on) */
     d_curve(64u);                               /* both curves anew every 23 ms */
     dready = 1;
+    for (v = 0; v < NV; v++) if (voice[v].eng == 3u && (voice[v].amp || voice[v].gate)) wtot += (uint32_t)(voice[v].amp >> 12) + 16u;
     for (v = 0; v < NV; v++) {
-        uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16), na = 0, sum = 0, rms;
+        uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16), na = 0, sum = 0, rms, share, cnt;
         int32_t amp = voice[v].amp, g = voice[v].gate << 8, lvs[6];
         if (voice[v].eng != 3u) continue;
         if (!amp && !g) { for (k = 0; k < DNC; k++) { dv[v].st[k] = 0; dv[v].ci[k] = dv[v].cq[k] = 0; } continue; }
+        share = D_BUDGET * ((uint32_t)(amp >> 12) + 16u) / wtot;   /* this note's part of the bands (a note alone: all) */
+        if (share < D_MIN) share = D_MIN;
+        for (i = 0, cnt = 0; i < DNC; i++) {    /* the first of D_PRI that cost something, as many as its part: one not begun
+                                                 * yet counts, one that turned out too soft to play (below) does not */
+            k = D_PRI[i];
+            d_allow[k] = cnt < share;
+            if (k >= 40u && (k < 70u ? harm - (int32_t)((k - 40u) / 10u) * 10240 <= 0 : ghost <= 0)) continue;   /* (a section that is off) */
+            if (cnt < share && (!dv[v].st[k] || dv[v].ci[k] || dv[v].cq[k])) cnt++;
+        }
         for (k = 0; k < NOSC; k++) {            /* DRIFT: as the swarm's oscillators wander (the whole note) */
             if (!(rnd() & 127u)) voice[v].tp[k] = (int32_t)(rnd() >> 16) - 32768;
             voice[v].wp[k] += (voice[v].tp[k] - voice[v].wp[k]) >> 7;
@@ -663,7 +693,7 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
                 else if (s == 5u) m = c + 1u;
                 else { m = c < 8u ? c + 1u : 2u * c - 6u; wide = c >= 8u; }             /* 1 .. 8, 10, 12 */
                 f = (uint64_t)pit * m;
-                if (!lvl || f > 584000000u) {   /* (over 6 kHz: left out; one that sounded goes out over a block, not at once) */
+                if (!lvl || f > 584000000u || !d_allow[k]) {   /* (over 6 kHz, or more than this note may have: left out; one that sounded goes out over a block, not at once) */
                     d_a[k] = 0;
                     if (dv[v].st[k] > 1u && (dv[v].ci[k] || dv[v].cq[k])) { dv[v].di[k] = dv[v].dq[k] = 0; d_act[na++] = (uint8_t)k; }
                     else { dv[v].st[k] = 0; dv[v].ci[k] = dv[v].cq[k] = 0; }
@@ -708,12 +738,18 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
             d_act[s++] = (uint8_t)k;
             t = (int32_t)(((int64_t)dv[v].di[k] * a) >> 19);
             t = t > 15000000 ? 15000000 : t < -15000000 ? -15000000 : t;
+            if (!t && dv[v].ci[k] > -(int32_t)n && dv[v].ci[k] < (int32_t)n) dv[v].ci[k] = 0;   /* (what the division below leaves: with it a band
+                                                 * that went out stayed in the list for good, at nothing, and cost what a sounding one does) */
             dv[v].di[k] = (t - dv[v].ci[k]) / (int32_t)n;
             t = (int32_t)(((int64_t)dv[v].dq[k] * a) >> 19);
             t = t > 15000000 ? 15000000 : t < -15000000 ? -15000000 : t;
+            if (!t && dv[v].cq[k] > -(int32_t)n && dv[v].cq[k] < (int32_t)n) dv[v].cq[k] = 0;
             dv[v].dq[k] = (t - dv[v].cq[k]) / (int32_t)n;
         }
         na = s;
+#ifdef D_DBG
+        d_dbg_now += na;
+#endif
         for (i = 0; i < n; i++) {
             int32_t b[3] = {0, 0, 0}, l, r;
             uint32_t w;
@@ -734,6 +770,10 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
         }
         voice[v].amp = amp;
     }
+#ifdef D_DBG
+    d_dbg_sum += d_dbg_now; if (d_dbg_now > d_dbg_max) d_dbg_max = d_dbg_now;
+    if (++d_dbg_blk % 345u == 0u) { fprintf(stderr, "choir bands: mean %u max %u\n", d_dbg_sum / 345u, d_dbg_max); d_dbg_sum = d_dbg_max = 0; }
+#endif
 }
 
 /* ---- engine E, LYR (with two dots over the Y): after the SOMA LYRA-8's plan (not its circuit). Eight voices, each tuned where you like and
