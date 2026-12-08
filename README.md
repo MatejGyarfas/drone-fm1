@@ -10,8 +10,7 @@
 - **One page of everything:** the [cheat sheet](docs/DRONE-cheatsheet.pdf)
 - No samples: every sound is made in code. Made by PHRAGMENTS. GPL-3.0.
 
-> **Status: 1.0, a pre-release.** It has been installed on a real FM-1 from M-VAVE's V15 firmware and left again, and
-> the screen's colours are right there. The engines are still being checked on the hardware one by one. Installing
+> **Status: 1.0.** Tested on a real FM-1: installed from M-VAVE's V15 firmware and left again for V15. Installing
 > firmware is at your own risk.
 
 <p align="center"><a href="docs/DRONE-cheatsheet.pdf"><img src="docs/img/cheatsheet.png" width="740" alt="The DRONE cheat sheet: every control and all nine engines on one page"></a></p>
