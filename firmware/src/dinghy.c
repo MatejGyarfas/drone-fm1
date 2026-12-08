@@ -1723,6 +1723,12 @@ static void chorale(int32_t *out, uint32_t n, uint32_t scale)
 #define LIM_HOLD 172u                           /* blocks: 1 s */
 typedef struct { int32_t env; uint32_t g, hold; } lim_t;   /* the level it has seen (held 1 s, then it forgets in 1.5 s), the gain now (Q16) */
 static lim_t lim_in = {0, 65536u, 0}, lim_out = {0, 65536u, 0};
+/* A save erases flash with the interrupts off, about 50 ms: no sound is made meanwhile. It used to wait only till no
+ * note sounded, so with a tail still in the space it cut a hole into it: a pop a second after the key was let go
+ * (heard on the first real FM-1; the emulator's erase takes no time). Now it waits till nothing comes out at all; and
+ * where that does not come (a long SPACE, FREEZE), after 20 s the way out is closed softly, the save made, and opened */
+static volatile uint32_t sv_duck, sv_still, sv_shut;   /* close it; blocks of silence in a row; blocks it has been shut */
+static int32_t sv_gain = 32768;
 /* The gain is where the loudest moment of the last second and a half would just fit, and it goes there smoothly
  * (20 ms): it used to drop while the signal was over the mark, sample by sample, and a low note stays over it for
  * milliseconds a swing, so the gain fell by a third within one swing: a thump about 40 Hz, at every swell of a
@@ -1945,6 +1951,19 @@ static void app_audio(int32_t *out, uint32_t n)
     for (i = 0; i < 2u * n; i++) out[i] *= OUT_GAIN;
     limiter(out, n, &lim_out, LIM_OUT, 1);
     for (i = 0; i < 2u * n; i++) out[i] = out_clip(out[i]);
+    {                                           /* for the save (see app_main): how long nothing has come out, and the way out
+                                                 * closed and opened again, 35 ms each way */
+        int32_t pk = 0, g0 = sv_gain, g1 = sv_duck ? g0 - 5462 : g0 + 5462, dg;
+        for (i = 0; i < 2u * n; i++) { int32_t a = out[i] < 0 ? -out[i] : out[i]; if (a > pk) pk = a; }
+        sv_still = pk < 24 ? (sv_still < 60000u ? sv_still + 1u : sv_still) : 0u;
+        g1 = g1 < 0 ? 0 : g1 > 32768 ? 32768 : g1;
+        if (g0 != 32768 || g1 != 32768) {
+            dg = (g1 - g0) / (int32_t)n;
+            for (i = 0; i < n; i++) { int32_t g = g0 + dg * (int32_t)i; out[2u * i] = (out[2u * i] * g) >> 15; out[2u * i + 1u] = (out[2u * i + 1u] * g) >> 15; }
+        }
+        sv_gain = g1;
+        sv_shut = g1 ? 0u : sv_shut + 1u;
+    }
     for (i = 0; i < n && click_left; i++) {     /* the click */
         int32_t s;
         if (click_wait) { click_wait--; continue; }
@@ -2582,7 +2601,7 @@ static void app_main(void)
     uint32_t prev = 0, k, t_change = 0, dirty = 0, lit_drawn = ~0u, oth_drawn = 0, status_drawn = ~0u;
     uint32_t midi_drawn = ~0u, page = 0, page_drawn = ~0u;   /* page: 0 the keyboard, 1 GLOBAL */
     uint8_t held[27] = {255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};   /* the note each key plays (NO_NOTE, as now with HOLD on: none to stop when it is let go) */
-    uint32_t full_seen = 0, full_t = 0, full_on = 0;
+    uint32_t full_seen = 0, full_t = 0, full_on = 0, sv_wait = 0;
 #ifdef DRONE_PLUGIN
     uint32_t splash = 0, splash_t0 = 0;         /* (the plugin opens on its screen) */
 #else
@@ -2956,11 +2975,16 @@ static void app_main(void)
         }
         idle_ok = 0;
 
-        if (dirty && quiet() && !clk_run && fm1_ms - t_change > 2000u) {   /* 2 s after the change, silent and stopped (an
-                                                 * erase stalls the sound and the clock) */
-            set_check();
-            settings_save(&set, sizeof set);
-            dirty = 0;
-        }
+        if (dirty && quiet() && !clk_run && fm1_ms - t_change > 2000u) {   /* 2 s after the change, no note and stopped (an
+                                                 * erase stalls the sound and the clock): when nothing comes out any more
+                                                 * (a quarter second of it), or, after 20 s of waiting for that, with the
+                                                 * way out closed for the moment (six blocks shut: what was on its way is out) */
+            if (!sv_wait) sv_wait = fm1_ms ? fm1_ms : 1u;   /* (never later than now: the difference below is unsigned) */
+            if (sv_still >= 43u || sv_shut >= 6u) {
+                set_check();
+                settings_save(&set, sizeof set);
+                dirty = 0; sv_duck = 0; sv_wait = 0;
+            } else if (fm1_ms - sv_wait > 20000u) sv_duck = 1;
+        } else { sv_duck = 0; sv_wait = 0; }
     }
 }
