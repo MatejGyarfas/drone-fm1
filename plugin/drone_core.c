@@ -84,7 +84,7 @@ static uint8_t *plug_field(int id, uint32_t *count)    /* the setting a paramete
     case DRONE_P_MORE1:
         switch (e) {
         case 0: return &set.mass;
-        case 1: *count = 9; return &set.bsub;
+        case 1: { static uint8_t none; *count = 1; none = 0; return &none; }   /* (LAYERS has nothing there) */
         case 2: return &set.csub;
         case 3: return &set.dthroat;
         case 4: return &set.esrc;
