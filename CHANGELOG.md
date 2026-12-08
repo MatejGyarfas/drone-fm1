@@ -1,8 +1,9 @@
 # Changelog
 
-## Not yet released
+## 1.1
 
-- LIGHTS: all the keys' and buttons' LEDs on faintly, off .. 8 (GLOBAL page, PRESETS).
+- LIGHTS: a backlight for all the keys and buttons, off .. 8, so the panel can be read in the dark. On the GLOBAL
+  page (GLO), turn PRESETS. Sounding notes and buttons that are on stay fully lit. Tested on a real FM-1.
 
 ## 1.0
 
