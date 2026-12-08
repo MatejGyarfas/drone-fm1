@@ -10,7 +10,7 @@ The first release.
 - A start-up screen; the screen in red, white and grey, with a circled O in the names.
 - Nothing is saved by itself: SAVE held half a second saves everything.
 - A VST3 plugin of the same code (macOS).
-- Package identity `FM-1_946`, with the update loader.
+- Package identity `FM-1_9460`, with the update loader.
 
 First runs on a real FM-1 (December 2026) changed three things: all of CHOIR's notes share what one note may cost (two
 notes rattled), a save no longer comes by itself (it cut a hole into the reverb's tail), and the output is a quarter

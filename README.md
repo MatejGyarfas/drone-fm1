@@ -25,7 +25,7 @@
 
 **Leaving it again:** DRⓄNE carries the update loader, so M-VAVE's firmware or any other installs over it the same way.
 **If it does not start:** switch off, hold **OCT-** and switch on. That is the USB rescue: no sound, only the updater.
-The package's identity is `FM-1_946`.
+The package's identity is `FM-1_9460`.
 
 ## The first drone
 

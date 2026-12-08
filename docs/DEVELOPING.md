@@ -34,7 +34,7 @@ fetches JUCE by itself.
 | `firmware/src/drone_fx.h` | The space: the reverb and FREEZE |
 | `firmware/src/platform.c`, `firmware/hal/`, `firmware/loader/` | The platform: updates, the USB rescue, MIDI, USB audio, keys, the screen, flash |
 | `tools/gen_font.py` | Draws the screen's fonts (and the circled O) into `firmware/gen/felucca_font.h` |
-| `tools/build.py` | The build; it refuses what would brick an FM-1. The package's identity (`FM-1_946`) is set here |
+| `tools/build.py` | The build; it refuses what would brick an FM-1. The package's identity (`FM-1_9460`) is set here |
 | `tests/host.c`, `tests/scripts/` | The host mode and a script for every engine |
 | `plugin/` | The same firmware in a JUCE shell |
 

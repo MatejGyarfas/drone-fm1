@@ -86,7 +86,7 @@ static void fm1_led_key_glow(uint32_t id, int on)   /* as fm1_led_key, the dim l
 #if BOARD_SMK37
 #define FELUCCA_ID SMK_MODEL "_990"             /* SMK-37 Pro_99N (Elite, MKE-P37: SMK_MODEL), tools/build.py */
 #else
-#define FELUCCA_ID "FM-1_946"                   /* package identity: DRONE's own, the same for every release (tools/build.py) */
+#define FELUCCA_ID "FM-1_9460"                  /* package identity: DRONE's own, the same for every release (tools/build.py) */
 #endif
 #endif
 #ifndef APP_VER
