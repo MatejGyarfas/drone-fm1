@@ -1,5 +1,9 @@
 # Changelog
 
+## Not yet released
+
+- LIGHTS: all the keys' and buttons' LEDs on faintly, off .. 8 (GLOBAL page, PRESETS).
+
 ## 1.0
 
 The first release.

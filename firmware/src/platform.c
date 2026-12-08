@@ -57,6 +57,7 @@ enum { ENC_SELECT = 0, ENC_ALGORITHM = 1, ENC_KNOB1 = 2, ENC_KNOB2 = 3, ENC_KNOB
 #if BOARD_SMK37
 #include "smk_input.h"                          /* keys with velocity, buttons, 8 encoders, LEDs, pads, faders, wheels */
 static void fm1_led_key_glow(uint32_t id, int on) { (void)id; (void)on; }   /* (no key LEDs: the pads glow) */
+static void fm1_led_backlight(uint32_t ns) { (void)ns; }
 #else
 #define FM1_SETTLE_US 100u                      /* the boot scan (OCT- for the rescue): 10 us read no key on an FM-1, the tick waits 100 too */
 #include "fm1_input.h"
@@ -69,6 +70,19 @@ static void fm1_led_key_glow(uint32_t id, int on)   /* as fm1_led_key, the dim l
                 if (on) fm1_led_dim[p] |= (uint8_t)(1u << r);
                 else fm1_led_dim[p] &= (uint8_t)~(1u << r);
             }
+}
+/* the backlight: every key's and button's LED on faintly, a pulse of so many ns a frame (0: off; a lit LED is ~95000).
+ * Keep it at 4000 or under: a longer pulse is waited for in the scan's interrupt, 10000 times a second */
+static void fm1_led_backlight(uint32_t ns)
+{
+    uint32_t p, r;
+    for (p = 0; p < FM1_NCOL; p++) {
+        uint8_t m = 0;
+        for (r = 1; r < 5u; r++)
+            if (FM1_KEYMAP[r][p] >= 0) m |= (uint8_t)(1u << r);
+        fm1_led_bg[p] = ns ? m : 0;
+    }
+    fm1_led_bg_ns = (uint16_t)(ns > 4000u ? 4000u : ns);
 }
 #endif
 #include "fm1_timer.h"

@@ -51,7 +51,7 @@ The package's identity is `FM-1_9460`.
 | **LFO** | LŸR: the TUNE page. NTRⓄN: SYNC, PWM, SPEED |
 | **OCT- OCT+** | The octave, -3 .. +3. It always wakes at -1 |
 | **SAVE** | Hold half a second: everything is saved (see below) |
-| **GLO** | The GLOBAL page: MIDI channel, clock sync, tempo, click. GLO or HOME: back |
+| **GLO** | The GLOBAL page: MIDI channel, clock sync, tempo, click; PRESETS is LIGHTS there, the backlight of all keys and buttons, off .. 8. GLO or HOME: back |
 | **HOME** | Back to the engine's first page |
 | **PLAY** | Starts and stops the clock (it drives the click and goes out as MIDI clock) |
 | MASTER | The volume |
