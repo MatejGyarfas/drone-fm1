@@ -6,10 +6,10 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define DINGHY_HOST 1
+#define DRONE_HOST 1
 #define KIT_BACKUP_TEST 1
 #define BOARD_SMK37 0
-#define APP_NAME "DINGHY"
+#define APP_NAME "DRONE"
 #define APP_VER "0.6-test"
 #include "store.h"
 
@@ -52,7 +52,7 @@ int main(void)
     CHECK(bk_addr(bk_out + 8) == SETTINGS_AT && bk_out[11] == 1);
     CHECK(bk_addr(bk_out + 12) == BLOBS_AT && bk_out[15] == NBLOB);
     CHECK(bk_addr(bk_out + 16) == SLOTS_AT && bk_out[19] == NSLOT * SLOT_SECT);
-    CHECK(!strcmp((const char *)bk_out + 20, "DINGHY 0.6-test"));
+    CHECK(!strcmp((const char *)bk_out + 20, "DRONE 0.6-test"));
     for (i = 1; i + 1 < w; i++) CHECK(bk_out[i] < 0x80);
 
     /* READ 256 from a slot, unpacked = the flash */

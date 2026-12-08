@@ -12,11 +12,11 @@
  * Mutable Instruments Clouds (Emilie Gillet, MIT), written anew in integers: four input allpasses, then two
  * branches of two allpasses and a delay, each feeding the other. It runs at half the sample rate (22.05 kHz) on
  * 16-bit lines. The two delays are 16384 samples each and read where SIZE says, gliding there (the tail bends
- * while it moves). Two tanks (see FREEZE) of 82 KB each in the pool. Needs sine() (dinghy.c).
+ * while it moves). Two tanks (see FREEZE) of 82 KB each in the pool. Needs sine() (drone.c).
  * The tables: tools/gen_drone_fx.py. */
 #pragma once
 
-#if defined(DINGHY_HOST) && defined(__APPLE__)  /* (Mach-O wants "segment,section"; the host needs no pool) */
+#if defined(DRONE_HOST) && defined(__APPLE__)  /* (Mach-O wants "segment,section"; the host needs no pool) */
 #define FX_POOL
 #else
 #define FX_POOL __attribute__((section(".pool")))

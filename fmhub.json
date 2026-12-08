@@ -5,6 +5,7 @@
     "synth"
   ],
   "play": "https://joakimeriksson.github.io/fm1-emu/?fw=link&package=https://raw.githubusercontent.com/MatejGyarfas/drone-fm1/main/release/drone.fwsc&name=DRONE",
+  "cheat": "https://github.com/MatejGyarfas/drone-fm1/blob/main/docs/DRONE-cheatsheet.pdf",
   "image": "docs/card.png",
   "color": "#E5352B"
 }

@@ -2,7 +2,7 @@
 /* Tempo and transport, from OberVave 3.5.4: our own tempo, or a MIDI clock's (USB or the TRS jack), locked to the
  * master so a song in the DAW and your firmware stay together for as long as it plays.
  *
- * Include it after platform.c (dinghy.c shows how). What you get:
+ * Include it after platform.c (drone.c shows how). What you get:
  *   in the audio ISR    clock_audio(n) once per app_audio, first: it runs the transport and calls
  *                       CLOCK_TICK(tick, ofs) 24 times a quarter (tick: since START, 0 = the downbeat; ofs: the frame
  *                       in this block where it falls). tick % 24 == 0 is a beat, tick % 6 == 0 a 16th

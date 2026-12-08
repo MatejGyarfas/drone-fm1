@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* DRONE (the FM-1 firmware in firmware/src/dinghy.c) as a library: the firmware itself, unchanged, behind a few calls.
+/* DRONE (the FM-1 firmware in firmware/src/drone.c) as a library: the firmware itself, unchanged, behind a few calls.
  * One instance a process (the firmware's state is global). drone_render and drone_midi and drone_param_set from the
  * audio thread; the rest from any thread. */
 #pragma once

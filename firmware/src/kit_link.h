@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* VIBE LINK, from OberVave 3.4: the FM-1 as a controller for the VIBE FM, inside your firmware. The same MIDI as the
  * small VIBE FM Link firmware (zvenson/vibe-link), so the VIBE's one profile (vibe-sdk controllers/vibe-fm-link.json,
- * it matches the USB name "Felucca") fits every firmware built on Dinghy:
+ * it matches the USB name "Felucca") fits every firmware built on DRONE:
  *   KNOB 1-4 CC 20-23, SELECT CC 24, ALGORITHM CC 25, PRESETS CC 26 - relative, two's complement (+n = n, -n = 128 - n)
  *   MASTER CC 7 (0..127)
  *   buttons CC 40 + id, 127 pressed / 0 let go; SAVE held = SHIFT: SAVE + PLAY = STOP (CC 54), SAVE + OCT- / OCT+ =
@@ -62,7 +62,7 @@ static void link_buttons(uint32_t b, uint32_t rel)   /* the buttons pressed / le
 }
 static void link_master(void)                   /* MASTER: 0..1023 -> 0..127, sent when it moves */
 {
-#ifndef DINGHY_HOST
+#ifndef DRONE_HOST
     int32_t adc;
     if (!link_mode) return;
     adc = fm1_adc_read(FM1_ADC_MASTER);

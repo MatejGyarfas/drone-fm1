@@ -1,6 +1,6 @@
 #!/bin/sh
 # Local helper (macOS): one command for the edit -> try loop.
-#   ./dev.sh host [script]  quick check on the Mac: build/host/dinghy.wav + screen PNGs
+#   ./dev.sh host [script]  quick check on the Mac: build/host/drone.wav + screen PNGs
 #   ./dev.sh build   firmware package for the FM-1 / emulator: build/drone.fwsc (Docker must be running)
 #   ./dev.sh plugin  the same firmware as a VST3 plugin (plugin/): build/plugin/Drone_artefacts/Release/VST3/DRONE.vst3
 #   ./dev.sh emu     build, then open the browser emulator (pick build/drone.fwsc with "Open .fwsc...")

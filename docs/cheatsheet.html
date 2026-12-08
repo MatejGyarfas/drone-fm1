@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DRONE cheat sheet</title>
+<style>
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; src: url("../assets/fonts/BarlowCondensed-Medium.ttf"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url("../assets/fonts/BarlowCondensed-SemiBold.ttf"); }
+@page { size: A4 landscape; margin: 0; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html, body { margin: 0; background: #000; color: #F2F2F0; font-family: "Barlow Condensed", sans-serif; font-weight: 500; }
+body { width: 297mm; height: 210mm; padding: 7mm 10mm 6mm; display: flex; flex-direction: column; gap: 3mm; overflow: hidden; }
+.top { display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 0.4mm solid #3A3A38; padding-bottom: 2.5mm; }
+.name { display: flex; align-items: center; gap: 1mm; color: #E5352B; font-weight: 600; font-size: 13mm; line-height: 11mm; letter-spacing: 0.6mm; }
+.o { display: inline-flex; align-items: center; justify-content: center; width: 9.1mm; height: 9.1mm; border: 1.15mm solid currentColor; border-radius: 50%; font-size: 6.4mm; line-height: 1; letter-spacing: 0; position: relative; top: 0.5mm; margin: 0 0.5mm; }
+.o span { position: relative; top: -0.25mm; }
+.o.s { width: 3.7mm; height: 3.7mm; border-width: 0.46mm; font-size: 2.5mm; top: 0.1mm; margin: 0 0.25mm; }
+.o.s span { top: -0.05mm; }
+.sub { color: #8A8A86; font-size: 4.2mm; letter-spacing: 1.2mm; margin-left: 5mm; padding-bottom: 1.2mm; }
+.right { color: #8A8A86; font-size: 3.5mm; letter-spacing: 0.25mm; text-align: right; line-height: 4.4mm; }
+.right b { color: #F2F2F0; font-weight: 500; }
+.cols { flex: 1; display: grid; grid-template-columns: 82mm 1fr; gap: 6mm; min-height: 0; }
+h2 { margin: 0 0 1.4mm; color: #E5352B; font-weight: 600; font-size: 4mm; letter-spacing: 0.7mm; }
+table { border-collapse: collapse; width: 100%; }
+td { vertical-align: top; padding: 0.45mm 0; font-size: 3.25mm; line-height: 3.8mm; letter-spacing: 0.1mm; color: #C9C9C5; }
+td.k { color: #F2F2F0; font-weight: 600; white-space: nowrap; padding-right: 2.6mm; width: 24mm; letter-spacing: 0.3mm; }
+.left section + section { margin-top: 2.2mm; }
+.engines { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 2.4mm; min-height: 0; }
+.e { border: 0.3mm solid #3A3A38; padding: 1.8mm 2.4mm 1.5mm; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.e h3 { margin: 0; display: flex; align-items: center; font-weight: 600; font-size: 5.4mm; line-height: 5.4mm; letter-spacing: 0.4mm; }
+.e h3 i { font-style: normal; color: #E5352B; margin-right: 1.8mm; }
+.e p { margin: 0.6mm 0 1.5mm; color: #8A8A86; font-size: 3.3mm; line-height: 3.8mm; letter-spacing: 0.1mm; }
+.knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1mm; margin-bottom: 1.1mm; }
+.knobs div { border-top: 0.5mm solid #F2F2F0; padding-top: 0.8mm; font-weight: 600; font-size: 3.9mm; letter-spacing: 0.3mm; }
+.knobs div small { display: block; color: #8A8A86; font-weight: 500; font-size: 3.05mm; line-height: 3.5mm; letter-spacing: 0.05mm; margin-top: 0.4mm; }
+.more { font-size: 3.1mm; line-height: 3.65mm; color: #C9C9C5; letter-spacing: 0.1mm; margin-top: auto; }
+.more b { color: #E5352B; font-weight: 600; letter-spacing: 0.3mm; }
+.more em { font-style: normal; color: #F2F2F0; font-weight: 600; }
+.foot { display: flex; justify-content: space-between; color: #8A8A86; font-size: 3mm; letter-spacing: 0.3mm; border-top: 0.4mm solid #3A3A38; padding-top: 1.8mm; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div style="display:flex;align-items:flex-end">
+    <div class="name">DR<span class="o"><span>O</span></span>NE</div>
+    <div class="sub">DARK AMBIENT · CHEAT SHEET</div>
+  </div>
+  <div class="right">A drone synthesizer for the <b>M-VAVE FM-1</b> · nine engines · four notes at once<br>Version <b>1.0</b> · created by <b>PHRAGMENTS</b></div>
+</div>
+
+<div class="cols">
+  <div class="left">
+    <section>
+      <h2>PLAY</h2>
+      <table>
+        <tr><td class="k">KEYS</td><td>HOLD on: a key switches its note on, and off again. Four notes; a fifth shows FULL</td></tr>
+        <tr><td class="k">ARP</td><td>Tap: HOLD on / off. Hold: every note ends</td></tr>
+        <tr><td class="k">PRESETS</td><td>The engine. What sounds goes on in its own engine</td></tr>
+        <tr><td class="k">KNOB 1–4</td><td>The four dials on the screen</td></tr>
+        <tr><td class="k">OCT− OCT+</td><td>The octave, −3 .. +3 (wakes at −1)</td></tr>
+        <tr><td class="k">MASTER</td><td>The volume</td></tr>
+      </table>
+    </section>
+    <section>
+      <h2>SPACE AND COLOUR</h2>
+      <table>
+        <tr><td class="k">SELECT</td><td>SPACE: reverb off, 1.5 s .. 60 min, for ever</td></tr>
+        <tr><td class="k">FX</td><td>Tap: FREEZE, the tail stays as it is</td></tr>
+        <tr><td class="k">ALGORITHM</td><td>DOOM: folds and frays the sound</td></tr>
+        <tr><td class="k">FX + ALGORITHM</td><td>CHORALE: sympathetic strings in the key of the lowest note</td></tr>
+      </table>
+    </section>
+    <section>
+      <h2>PAGES</h2>
+      <table>
+        <tr><td class="k">EDIT</td><td>MORE: KNOB 1 the engine's extra setting · KNOB 2 DRIFT (everything wanders) · KNOB 3 ABYSS (grit and rumble below) · KNOB 4 SIZE (the room). SELECT = ATTACK, ALGORITHM = RELEASE</td></tr>
+        <tr><td class="k">ENV</td><td>Second page: CHOIR, LYR, NTRON, FLUCTUS, GRANUM</td></tr>
+        <tr><td class="k">LFO</td><td>LYR: TUNE · NTRON: SYNC, PWM, SPEED</td></tr>
+        <tr><td class="k">GLO</td><td>GLOBAL: MIDI channel, sync, tempo, click</td></tr>
+        <tr><td class="k">HOME</td><td>Back to the first page</td></tr>
+      </table>
+    </section>
+    <section>
+      <h2>SAVE</h2>
+      <table>
+        <tr><td class="k">SAVE held ½ s</td><td>Saves everything; the screen says SAVED. Nothing is saved by itself. The button is lit while something is unsaved</td></tr>
+        <tr><td class="k">OCT− at power-on</td><td>USB rescue: no sound, only the updater</td></tr>
+      </table>
+    </section>
+  </div>
+
+  <div class="engines">
+    <div class="e"><h3><i>A</i>SWARM</h3><p>Four oscillators a note</p>
+      <div class="knobs"><div>SPREAD<small>unison, detune in Hz, chords</small></div><div>WARP<small>they push each other</small></div><div>COLOR<small>sine folded</small></div><div>HORN<small>towards low brass</small></div></div>
+      <div class="more"><b>MORE</b> <em>MASS</em> octaves and a twelfth around the note</div></div>
+    <div class="e"><h3><i>B</i>LAYERS</h3><p>Sub, a bowed bed, air and metal</p>
+      <div class="knobs"><div>BOW<small>sine .. bass, celli, violins</small></div><div>BED<small>its level</small></div><div>AIR<small>pitched wind</small></div><div>METAL<small>struck bars, now and then</small></div></div>
+      <div class="more"><b>MORE</b> <em>SUB</em> the sine an octave below</div></div>
+    <div class="e"><h3><i>C</i>RES<span class="o s"><span>O</span></span>N</h3><p>Eight modes of something that rings</p>
+      <div class="knobs"><div>MODEL<small>string, tube, bar, plate, bell, gong ..</small></div><div>RING<small>a thud .. minutes</small></div><div>DUST<small>noise .. strikes</small></div><div>BRIGHT<small>the high modes</small></div></div>
+      <div class="more"><b>MORE</b> <em>SUB</em> a sine an octave below</div></div>
+    <div class="e"><h3><i>D</i>CH<span class="o s"><span>O</span></span>IR</h3><p>Many voices on every harmonic. Chords are darker than single notes</p>
+      <div class="knobs"><div>VOWEL<small>U O A E I</small></div><div>CHOIR<small>a few .. a hall full</small></div><div>SWELL<small>sections come and go</small></div><div>MOVE<small>vowels wander</small></div></div>
+      <div class="more"><b>MORE</b> <em>THROAT</em> giants .. children · <b>ENV</b> <em>HARMONY</em> three more sections · <em>GHOST</em> falsetto above</div></div>
+    <div class="e"><h3><i>E</i>LŸR</h3><p>Eight voices on the white keys, two delays</p>
+      <div class="knobs"><div>SHARP<small>triangle .. square</small></div><div>FM<small>voices push each other</small></div><div>TIME<small>the delay</small></div><div>FEEDBK<small>to self-sustain</small></div></div>
+      <div class="more"><b>MORE</b> <em>SOURCE</em> · <b>ALGORITHM</b> <em>DRIVE</em> · <b>ENV</b> <em>MIX RATE DEPTH DIST</em> · <b>LFO</b> <em>TUNE</em>: KNOB 1 semitones, KNOB 2 fine · SAVE tap: next tuning · SAVE + white key: store it</div></div>
+    <div class="e"><h3><i>F</i>NTR<span class="o s"><span>O</span></span>N</h3><p>Two oscillators, a filter, an overdrive</p>
+      <div class="knobs"><div>SHAPE<small>sine .. pulse</small></div><div>DETUNE<small>to 4 Hz</small></div><div>CUTOFF<small>30 Hz .. 10 kHz</small></div><div>RESO<small>nearly sings</small></div></div>
+      <div class="more"><b>MORE</b> <em>OSC 2</em> its interval · <b>ALGORITHM</b> <em>DRIVE</em> · <b>ENV</b> <em>MODE PULSE DEPTH NOISE</em> · <b>LFO</b> <em>SYNC PWM SPEED</em></div></div>
+    <div class="e"><h3><i>G</i><span class="o s"><span>O</span></span>BJECT</h3><p>Bodies rubbed, bowed and scraped</p>
+      <div class="knobs"><div>BODY<small>gong, cymbal, bowl, water, wire</small></div><div>EXCITE<small>rub, bow, scrape</small></div><div>PRESS<small>light .. hard</small></div><div>DAMP<small>how long it rings</small></div></div>
+      <div class="more"><b>MORE</b> <em>SCALE</em> its size · ATTACK and RELEASE: how the hand comes and damps</div></div>
+    <div class="e"><h3><i>H</i>FLUCTUS</h3><p>Three layers on one pitch, always moving</p>
+      <div class="knobs"><div>CHOIR<small>three saws</small></div><div>PARTIAL<small>eight harmonics</small></div><div>BREATH<small>noise in resonators</small></div><div>MOTION<small>how far all wanders</small></div></div>
+      <div class="more"><b>MORE</b> <em>TIMBRE</em> · <b>ENV</b> <em>DETUNE STRETCH GLASS TIDE</em></div></div>
+    <div class="e"><h3><i>I</i>GRANUM</h3><p>Grains cut live from the other engines</p>
+      <div class="knobs"><div>GRAIN<small>10 ms .. 1 s</small></div><div>DENSITY<small>1.5 .. 96 a second</small></div><div>SPRAY<small>scatter</small></div><div>SCALE<small>octaves, fifths, Hijaz</small></div></div>
+      <div class="more"><b>MORE</b> <em>SOURCE</em> engines / its own tone · <b>ENV</b> <em>SCAN REVERSE SHAPE LOCK</em></div></div>
+  </div>
+</div>
+
+<div class="foot"><span>github.com/MatejGyarfas/drone-fm1 · GPL-3.0 · no samples, everything is made in code</span><span>The red stripe by the name breathes while that engine sounds</span></div>
+</body>
+</html>

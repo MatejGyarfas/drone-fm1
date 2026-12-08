@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* A fake FM-1 (or SMK-37) on a computer: the app (firmware/src/dinghy.c) runs unchanged on it. platform.c includes
- * this file instead of the hardware when DINGHY_HOST is set. A script presses keys over time; out come
+/* A fake FM-1 (or SMK-37) on a computer: the app (firmware/src/drone.c) runs unchanged on it. platform.c includes
+ * this file instead of the hardware when DRONE_HOST is set. A script presses keys over time; out come
  * the screen (PPM, at the times SHOT asks) and the sound (WAV, as the FM-1 sends it over USB).
  *
  *   mkdir -p build/host
- *   cc -O2 -Wall -DDINGHY_HOST -Ifirmware/hal -Ifirmware/src -Ifirmware/gen -o build/host/dinghy firmware/src/dinghy.c
- *   build/host/dinghy build/host/dinghy        (-> build/host/dinghy.wav, build/host/dinghy-<ms>.ppm)
- *   build/host/dinghy OUT script.txt [FPS]    (your own script; with FPS: OUT-NNNNN.ppm, a frame every 1/FPS s:
+ *   cc -O2 -Wall -DDRONE_HOST -Ifirmware/hal -Ifirmware/src -Ifirmware/gen -o build/host/drone firmware/src/drone.c
+ *   build/host/drone build/host/drone        (-> build/host/drone.wav, build/host/drone-<ms>.ppm)
+ *   build/host/drone OUT script.txt [FPS]    (your own script; with FPS: OUT-NNNNN.ppm, a frame every 1/FPS s:
  *                                             a film of your firmware, e.g. ffmpeg -r 30 -i OUT-%05d.ppm ...)
- *   tests/run_host.sh [script] does it all (BOARD=smk37: the SMK-37 build); DINGHY_PERF=1: instructions per sample
+ *   tests/run_host.sh [script] does it all (BOARD=smk37: the SMK-37 build); DRONE_PERF=1: instructions per sample
  *
  * Change SCRIPT below to try your own app. */
 #include <stdint.h>
@@ -23,7 +23,7 @@
 #endif
 
 #ifndef APP_NAME
-#define APP_NAME "DINGHY"
+#define APP_NAME "DRONE"
 #endif
 #ifndef APP_VER
 #define APP_VER "0.0"
@@ -220,7 +220,7 @@ static void read_script(const char *path)
     script_n = n;
 }
 
-static const char *host_out = "build/host/dinghy";
+static const char *host_out = "build/host/drone";
 static int16_t *wav;
 static uint32_t wav_n;
 
@@ -261,7 +261,7 @@ static void write_wav(void)
     printf("sound  -> %s (%u frames)\n", name, wav_n);
 }
 
-/* DINGHY_PERF=1: the instructions the renders take, per sample (Linux perf counter; the chip runs other code, but
+/* DRONE_PERF=1: the instructions the renders take, per sample (Linux perf counter; the chip runs other code, but
  * sloopDX's engines sit at ~1000-1500 here and fit the ISR, so this is the yardstick) */
 static long perf_fd = -1;
 static uint64_t perf_insns, perf_frames;
@@ -269,7 +269,7 @@ static void perf_open(void)
 {
 #ifdef __linux__
     struct perf_event_attr a;
-    if (!getenv("DINGHY_PERF")) return;
+    if (!getenv("DRONE_PERF")) return;
     memset(&a, 0, sizeof a);
     a.type = PERF_TYPE_HARDWARE; a.size = sizeof a; a.config = PERF_COUNT_HW_INSTRUCTIONS;
     a.exclude_kernel = 1; a.exclude_hv = 1; a.disabled = 1;

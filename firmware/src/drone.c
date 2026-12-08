@@ -1,32 +1,29 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Dinghy: the smallest FM-1 firmware to build your own on. A sine wave on the keys, and the basics every instrument
- * needs around it. This is the file to change. Below it, platform.c is done (updates, the USB rescue, MIDI over USB
- * and the TRS jack, USB audio, keys, knobs, LEDs, the screen, flash storage; the FM-1 and the SMK-37), and the kit_*.h
- * files bring what OberVave has grown: take the ones you want.
+/* DRONE: a dark ambient drone synthesizer for the M-VAVE FM-1. This file is the instrument: the nine engines, what they
+ * play into (ABYSS, DOOM, CHORALE, the limiters; the space is in drone_fx.h), the screen and the main loop. Below it,
+ * platform.c is the platform (updates, the USB rescue, MIDI over USB and the TRS jack, USB audio, keys, knobs, LEDs,
+ * the screen, flash storage), and the kit_*.h files the clock, MIDI controllers, the mirror, the backup, VIBE LINK.
  *
- *   keys       play, 4 notes; the notes go out over USB-MIDI too, on the MIDI channel
- *   KNOB 1..4  the swarm (four oscillators a note): SPREAD (unison, detuned, chords, clusters), WARP (they modulate
- *              each other), COLOR (sine to folded), DRIFT (they wander)
- *   EDIT       the MORE page: KNOB 1 MASS (B: SUB), KNOB 2 DRIFT, KNOB 3 ABYSS, KNOB 4 SIZE (the reverb's loop);
- *              SELECT is ATTACK and ALGORITHM is RELEASE there
- *   ARP        HOLD: the keys switch notes on and off (drones that stay); HOLD off, or ARP held = the drone ends
- *              (switched on with keys down: their notes stay)
- *   SELECT     SPACE: the reverb, off, a tail of 1.5 s .. 60 minutes, or for ever;  ALGORITHM  DARK: the lowpass, open .. 80 Hz
- *   FX         FREEZE: the tail as it is now stays, nothing new goes in
- *   OCT- OCT+  the octave, -3 .. +3 (kept in flash)
- *   PRESETS    the engine: A SWARM, B LAYERS, C RESON (what sounds goes on sounding, as the other engine plays it)
- *              D CHOIR: KNOB 1 VOWEL (U O A E I), KNOB 2 CHOIR (how many), KNOB 3 SWELL, KNOB 4 MOVE (the vowel wanders); MORE: KNOB 1 THROAT
- *              C RESON: KNOB 1 MODEL (what rings), KNOB 2 RING (how long), KNOB 3 DUST (noise .. strikes), KNOB 4 BRIGHT; MORE: KNOB 1 SUB
- *              B LAYERS: KNOB 1 BOW (the bed towards a bowed double bass), KNOB 2 BED, KNOB 3 AIR, KNOB 4 METAL (how loud each is); MORE: KNOB 1 SUB (the sine an octave below, how loud)
+ *   keys       with HOLD on a key switches its note on and off; 4 notes at once, over all engines
+ *   ARP        HOLD on / off (off lets the drone go); held: every note ends
+ *   KNOB 1..4  the engine's four settings (each engine says which, further down)
+ *   PRESETS    the engine: A SWARM, B LAYERS, C RESON, D CHOIR, E LYR, F NTRON, G OBJECT, H FLUCTUS, I GRANUM
+ *              (what sounds goes on sounding in its own engine)
+ *   EDIT       the MORE page: KNOB 1 one more of the engine's, KNOB 2 DRIFT, KNOB 3 ABYSS, KNOB 4 SIZE (the reverb's
+ *              room); SELECT is ATTACK and ALGORITHM is RELEASE there
+ *   ENV, LFO   an engine's further pages (D, E, F, H, I; E: TUNE, F: SYNC, PWM, SPEED)
+ *   SELECT     SPACE: the reverb, off, a tail of 1.5 s .. 60 minutes, or for ever
+ *   ALGORITHM  DOOM (E and F: their own DRIVE); with FX held: CHORALE
+ *   FX         tapped: FREEZE, the tail as it is now stays
+ *   OCT- OCT+  the octave, -3 .. +3 (it wakes at -1)
+ *   SAVE       held half a second: everything is saved (nothing is saved by itself). E: tapped, the next tuning
  *   PLAY       starts / stops the transport (our own tempo; with a MIDI clock coming in, the master leads)
  *   GLO        the GLOBAL page: KNOB 1 MIDI channel, KNOB 2 SYNC AUTO / INTERNAL, KNOB 3 tempo, KNOB 4 the click,
- *              REC tapped = tap tempo, SELECT pressed = VIBE LINK OFF > ON > CONTROL (FM-1); GLO or HOME = back
+ *              REC tapped = tap tempo, SELECT pressed = VIBE LINK OFF > ON > CONTROL; GLO or HOME = back
  *   MASTER     the volume (platform.c); MIDI CC 7 too
  *   MIDI in    notes from USB or the TRS jack, with velocity; pitch bend (+-2), the mod wheel (vibrato), the sustain
  *              pedal, all notes off; a MIDI clock (24 a quarter, START / STOP) runs the transport, locked to it
  *   USB        audio into any DAW or phone (16-bit stereo, 44.1 / 48 kHz), FM-1 Mirror, the backup page
- *   SMK-37     the keys with velocity, the outer keys too, the pads (white keys F3..G5, lit while they sound), the
- *              pitch wheel bends +-2 semitones
  *
  * Rules of the road (the chip has no FPU and no libgcc): integers only, no float, no 64-bit division.
  * tests/host.c runs this file on a computer: the screen as a PNG, the sound as a WAV.
@@ -1770,7 +1767,7 @@ static void limiter(int32_t *out, uint32_t n, lim_t *lm, int32_t thr, uint32_t a
     lm->g = g;
 }
 
-#define OUT_GAIN 2
+#define OUT_GAIN 3                              /* in halves: 1.5 times. It was 2, set by ear in the emulator; on the real FM-1 that was about a quarter too loud */
 static inline int32_t out_clip(int32_t x)       /* straight to 0.8 of full scale; from there to 1.2 it rounds off to full scale (no corner), flat above */
 {
     int32_t a = x < 0 ? -x : x, t;
@@ -1950,7 +1947,7 @@ static void app_audio(int32_t *out, uint32_t n)
     chorale(out, n, scale);
     limiter(out, n, &lim_in, LIM_T, 0);
     fx_process(out, n);
-    for (i = 0; i < 2u * n; i++) out[i] *= OUT_GAIN;
+    for (i = 0; i < 2u * n; i++) out[i] = (out[i] * OUT_GAIN) / 2;
     limiter(out, n, &lim_out, LIM_OUT, 1);
     for (i = 0; i < 2u * n; i++) out[i] = out_clip(out[i]);
     {                                           /* for the save (see app_main): how long nothing has come out, and the way out

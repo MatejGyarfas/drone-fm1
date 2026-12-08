@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# DRONE as a VST3 plugin: the firmware (../firmware/src/dinghy.c) behind plugin/drone_core.h, in a JUCE shell.
+# DRONE as a VST3 plugin: the firmware (../firmware/src/drone.c) behind plugin/drone_core.h, in a JUCE shell.
 #   cmake -S plugin -B build/plugin -DCMAKE_BUILD_TYPE=Release && cmake --build build/plugin -j8
 #   -> build/plugin/Drone_artefacts/Release/VST3/DRONE.vst3
 cmake_minimum_required(VERSION 3.22)

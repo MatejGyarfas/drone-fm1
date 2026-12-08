@@ -1,174 +1,235 @@
 # DRⓄNE
 
-**A dark ambient drone synthesizer for the M-VAVE FM-1**, built on [Dinghy](https://github.com/zvenson/dinghy) (GPL-3.0).
-Nine engines (SWARM, LAYERS, RESⓄN, CHⓄIR, LŸR, NTRⓄN, ⓄBJECT, FLUCTUS, GRANUM), a reverb that goes from 1.5 s to for ever with FREEZE,
-ABYSS, DOOM and CHORALE. Work in progress; so far it has only run in the emulator and as a VST3 plugin, not on a real FM-1.
+**A dark ambient drone synthesizer for the M-VAVE FM-1.** Nine engines, four notes at once, and a reverb that runs from
+1.5 seconds to for ever. Keys latch: press a few, take your hands off, and shape what stands there.
 
-- Try it in the browser: [FM-1 emulator with DRⓄNE](https://joakimeriksson.github.io/fm1-emu/?fw=link&package=https://raw.githubusercontent.com/MatejGyarfas/drone-fm1/main/release/drone.fwsc&name=DRONE)
-- The package: [`release/drone.fwsc`](release/drone.fwsc) (the newest build), and the [releases](https://github.com/MatejGyarfas/drone-fm1/releases). Its identity is `FM-1_946`; it carries Dinghy's update loader, so another firmware installs over it again
-- Made by PHRAGMENTS. A fork of [Dinghy](https://github.com/zvenson/dinghy) by zvenson, which stands on Felucca (Leo Kuroshita) and SLOOP (isod89): see [LICENSING.md](LICENSING.md)
-- GRANUM cuts grains from what the other engines play (the idea of a live granulator, as [GrainBrick](https://github.com/ETRNLIAM/GrainBrick) has it; no samples, none of its code)
-- FLUCTUS is made after the drone voice of [FRASIL](https://github.com/styvesgoupil/frasil) by Styves Goupil (its plan: three layers, CHOIR, PARTIALS, BREATH, each wandering by itself; none of its code)
-- Nothing is saved by itself: hold **SAVE** half a second (the screen says SAVED; the button is lit while something is not saved). A save stops the sound for a moment on the FM-1, so it comes when you ask for it
-- The source: `firmware/src/dinghy.c`, `firmware/src/drone_fx.h`; the plugin: `plugin/` (`./dev.sh plugin`)
+<p align="center"><img src="docs/img/readme-screens.png" width="740" alt="DRONE's start-up screen, the CHOIR engine and its VOICES page"></p>
 
-What follows is Dinghy's own README, which describes the template underneath.
+- **Try it in the browser:** [the FM-1 emulator with DRⓄNE](https://joakimeriksson.github.io/fm1-emu/?fw=link&package=https://raw.githubusercontent.com/MatejGyarfas/drone-fm1/main/release/drone.fwsc&name=DRONE) (press Start; headphones help)
+- **Get it:** [`drone.fwsc` from the releases](https://github.com/MatejGyarfas/drone-fm1/releases)
+- **One page of everything:** the [cheat sheet](docs/DRONE-cheatsheet.pdf)
+- No samples: every sound is made in code. Made by PHRAGMENTS. GPL-3.0.
 
----
+> **Status: 1.0, a pre-release.** It has been installed on a real FM-1 from M-VAVE's V15 firmware and left again, and
+> the screen's colours are right there. The engines are still being checked on the hardware one by one. Installing
+> firmware is at your own risk.
 
-<p align="center"><img src="assets/logo.svg" width="96" alt="Dinghy"></p>
+<p align="center"><a href="docs/DRONE-cheatsheet.pdf"><img src="docs/img/cheatsheet.png" width="740" alt="The DRONE cheat sheet: every control and all nine engines on one page"></a></p>
 
-# Dinghy
+## Install
 
-**The smallest firmware for the M-VAVE FM-1 to build your own on.**
+1. Download `drone.fwsc` from the [releases](https://github.com/MatejGyarfas/drone-fm1/releases).
+2. Connect the FM-1 over USB and install the file with your FM-1 flasher (it was installed with M-Flasher from the
+   stock V15 firmware), or from a computer with Python: `python3 tools/fm1_install.py drone.fwsc`.
+3. The FM-1 restarts into DRⓄNE.
 
-Dinghy plays a sine wave on the keys, and that is all it does. Under it is everything an FM-1 firmware needs
-before it can be any fun: the update path, the USB rescue, MIDI over USB and the TRS jack, USB audio, the keys, knobs
-and LEDs, the screen, flash storage, and the same again for the M-Vave SMK-37. Around it are the basics a player
-expects of any instrument, as OberVave has them: MIDI clock sync locked to the master, the MIDI channel, pitch bend,
-sustain, volume, a tempo and transport of its own, FM-1 Mirror, a backup to a file, VIBE LINK. It all works, so you
-start with the part you actually want to write.
+**Leaving it again:** DRⓄNE carries the update loader, so M-VAVE's firmware or any other installs over it the same way.
+**If it does not start:** switch off, hold **OCT-** and switch on. That is the USB rescue: no sound, only the updater.
+The package's identity is `FM-1_946`.
 
-```
-firmware/src/dinghy.c     <- your firmware: ~450 lines, a 4-voice sine and a GLOBAL page. Start here.
-firmware/src/platform.c   <- the plumbing (boot, USB, MIDI, updates, audio ISR, storage). Done; read it, don't fight it.
-firmware/src/kit_*.h      <- the basics from OberVave: clock sync, MIDI controllers, mirror, backup, VIBE LINK. Take them.
-firmware/src/store.h      <- where your data lives in flash, per board
-firmware/src/*.c, hal/    <- Felucca's platform, as SLOOP / sloopDX / OberVave carry it; the SMK-37 layer
-```
+## The first drone
 
-Dinghy is based on [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (Hügelton Instruments), with its
-platform as [SLOOP](https://github.com/isod89/sloop-fm1) (isod89) carries it: it keeps that platform and throws away the
-rest. The smallest boat of the family, after the felucca and the sloop.
+1. Switch on. After the start-up screen you are in SWARM, an octave down, with **HOLD** lit.
+2. Press a key and let go: the note stays. Press more keys (up to four). Press a sounding key again to end its note.
+3. Turn **KNOB 1..4**: they are the four dials on the screen.
+4. Turn **PRESETS** for another engine. What already sounds goes on in its own engine; the keys now play the new one.
+5. Turn **SELECT** for more SPACE. Tap **FX** to freeze the tail.
+6. Hold **ARP** to end everything.
 
-<p align="center"><img src="docs/screen.png" width="240" alt="Dinghy's screen: the name, the note played, a keyboard with the keys that sound"></p>
+## The controls
 
-> **0.6.1:** the newer FM-1s' screen (the FM-1/M-VAVE logo under it) – washed out, no reds or blank until now: the panel gets M-VAVE's own register values in M-VAVE's order (`firmware/src/lcd.c`, after Jake Handy's h1). **For every FM-1 firmware:** [docs/NEWER-FM1-SCREEN.md](docs/NEWER-FM1-SCREEN.md).
->
-> **Status: 0.6.** 0.6 brings OberVave's basics over as the kit (`firmware/src/kit_*.h`): the MIDI clock taken where it
-> arrives and locked to the master (OberVave 3.5.4's PI loop; 5 minutes, no drift, `tests/clock_sync_test.py`), SYNC
-> AUTO / INTERNAL, our own tempo with PLAY and tap tempo, pitch bend, the mod wheel, sustain, CC 7, all notes off,
-> program change, FM-1 Mirror, the backup over SysEx, VIBE LINK; the GLOBAL page in `dinghy.c` uses them all. That code
-> runs on the device in OberVave; Dinghy 0.6 is tested on the host (all of `tests/run_tests.sh`) and built for all
-> boards so far. See [CHANGELOG.md](CHANGELOG.md).
-> 0.5 runs on newer FM-1s too: their flash chip, the UC25HQ80 (0xB36014), beside the Puya (0x856014);
-> before, a firmware built on Dinghy saved to RAM only on them. Dinghy's platform runs on the FM-1 in VIBE FM Link
-> (zvenson/vibe-link), tested there on 7.11.2026. 0.3 was tested on the FM-1: the install, MIDI in (pitch exact, 4 voices), USB audio at
-> 44.1 / 48 kHz, the keys, the screen, the octave kept in flash, and back to another firmware through the hub.
-> 0.4 brings OberVave's platform over: the TRS MIDI IN, the clock, blobs and slots, the loader's screen, the SMK-37.
-> That code runs on the device in OberVave (FM-1 and SMK-37); Dinghy 0.4 itself is tested on the host only so far.
+| Control | What it does |
+|---|---|
+| Keys | With HOLD on, a key switches its note on, and off again. With HOLD off they play as long as they are held. Four notes at once; a fifth shows FULL |
+| **ARP** | Tap: HOLD on / off (off lets the drone go). Hold: every note ends, HOLD stays |
+| **KNOB 1..4** | The engine's four settings, as the dials on the screen show them |
+| **PRESETS** | The engine: SWARM, LAYERS, RESⓄN, CHⓄIR, LŸR, NTRⓄN, ⓄBJECT, FLUCTUS, GRANUM |
+| **SELECT** | SPACE, the reverb: off, a tail of 1.5 s up to 60 minutes, or for ever |
+| **ALGORITHM** | DOOM: the sound folded and frayed. (LŸR and NTRⓄN: their own DRIVE) |
+| **FX** | Tap: FREEZE, the tail stays as it is and what you play gets a tail of its own. Hold and turn ALGORITHM: CHORALE |
+| **EDIT** | The MORE page: KNOB 1 one more setting of the engine, KNOB 2 DRIFT, KNOB 3 ABYSS, KNOB 4 SIZE; SELECT is ATTACK and ALGORITHM is RELEASE there |
+| **ENV** | The engine's second page (CHⓄIR, LŸR, NTRⓄN, FLUCTUS, GRANUM) |
+| **LFO** | LŸR: the TUNE page. NTRⓄN: SYNC, PWM, SPEED |
+| **OCT- OCT+** | The octave, -3 .. +3. It always wakes at -1 |
+| **SAVE** | Hold half a second: everything is saved (see below) |
+| **GLO** | The GLOBAL page: MIDI channel, clock sync, tempo, click. GLO or HOME: back |
+| **HOME** | Back to the engine's first page |
+| **PLAY** | Starts and stops the clock (it drives the click and goes out as MIDI clock) |
+| MASTER | The volume |
 
-## What you get
+The red stripe by the engine's name breathes while that engine sounds. A dial turns red while you turn its knob.
 
-| | |
-| --- | --- |
-| **Updates that always work** | `tools/fm1_install.py`, the web installers and the [FM-1 Firmware Hub](https://thefirmwarehub.com) reach your firmware over USB, so you (and your users) can always install the next build, or go back to the official firmware. |
-| **USB rescue** | Hold **OCT-** while switching on: no sound, only the updater. If your firmware crashes twice at boot, the FM-1 goes there by itself. |
-| **MIDI** | USB in and out (class compliant) and the FM-1's TRS MIDI IN, in one queue: `midi_get()` says where a message came from, `midi_send()`. Clock, start, stop and continue reach your app where they arrive (`MIDI_RT_HOOK`). |
-| **MIDI clock sync** | `kit_clock.h`: a tick 24 times a quarter in the audio ISR, to the frame; our own tempo (PLAY, tap tempo) or a master's, locked to its beat (SYNC AUTO / INTERNAL). |
-| **MIDI basics** | `kit_midi.h`: the channel (OMNI or 1..16, in and out), pitch bend slewed, mod wheel, sustain pedal, volume (CC 7), all notes off, program change, the other CCs handed to you. |
-| **FM-1 Mirror** | `kit_mirror.h`: your screen, live and big on a computer in Patrick F. Kellogg's [FM-1 Mirror](https://github.com/pfkellogg/fm1-mirror). |
-| **Backup** | `kit_backup.h`: settings, blobs and slots to a file on the computer and back, over SysEx (OberVave's protocol). |
-| **VIBE LINK** | `kit_link.h`: the FM-1 as a controller for the VIBE FM, beside your sound or instead of it. |
-| **USB audio** | The FM-1 shows up as a 16-bit stereo audio input (44.1 or 48 kHz): record it into any DAW or phone. Nothing to do. |
-| **Panel** | 27 keys, 14 buttons, 7 encoders, the MASTER knob, the LEDs, by name (`BTN_PLAY`, `ENC_KNOB1`, ...). |
-| **Screen** | 240 x 240, text in two sizes, rectangles, lines, pixels. |
-| **Storage** | `settings_*` (4 KB), 8 blobs of 4 KB (`blob_*`), 8 slots of 16 KB (`slot_*`), each with a CRC, in places no other part of the flash is in reach of. |
-| **Never waits for the screen** | `LCD_IDLE`: your app reads MIDI and the keys while the screen's DMA runs, so a chord never stumbles over a redraw. |
-| **The SMK-37 too** | `./build.sh --board smk37` (Pro, Elite, MKE-P37): the same app on M-Vave's 37-key keyboard, with velocity, outer keys, 16 coloured pads, faders and wheels. [docs/SMK37.md](docs/SMK37.md) |
-| **An update screen** | The update loader draws your name in your colour, a progress bar and what to do, also after an install was cut off (FM-1). |
-| **A crash screen** | A fault shows where it happened (the PC), then the FM-1 restarts. |
-| **Host mode** | The same `dinghy.c` on your computer: the screen as an image, the sound as a WAV, scripted keys, knobs, MIDI (USB and TRS, a clock), SMK-37 pads and wheels. No FM-1 needed to try an idea. |
-| **Tests and CI** | `tests/run_tests.sh`: the host app, the flash maps, the update path, the loader, the installer. A tag `vX.Y` on GitHub builds, tests and releases the packages with a build attestation. |
-| **Checks** | The build fails on what bricks or breaks an FM-1 firmware: a 64-bit division, a call into the chip ROM, too much RAM, a register touched outside `hal/`. |
+### Saving
 
-## Build your own
+Nothing is saved by itself. **Hold SAVE for half a second**: the engine, every knob, the space and the octave are
+written to memory, and the screen says SAVED. The button is lit while something is not saved. Writing to memory stops
+the FM-1's sound for a moment, so if something sounds, the output is closed softly for an instant and opened again;
+in silence nothing is heard. What you do not save is gone when you switch off.
 
-From nothing to your own firmware on the FM-1, step by step. Each step works before you go to the next.
+## What every engine plays into
 
-### 1. Copy it
+| Setting | Where | What it does |
+|---|---|---|
+| **SPACE** | SELECT | The reverb's tail: off, 1.5 s .. 60 minutes, for ever. The longer it is, the more slowly it fills. At "for ever" nothing new goes in |
+| **FREEZE** | FX | Holds the tail as it is. Notes played over it get a second space of their own |
+| **SIZE** | MORE, KNOB 4 | How large the reverb's room is, 1 .. 8 |
+| **DOOM** | ALGORITHM | Folds the sound through a sine, then lets left and right push each other: from brighter and fuller to noise with the note in it. As loud whatever it does |
+| **CHORALE** | FX held + ALGORITHM | Eight sympathetic strings tuned to a Hijaz scale over the lowest note held: whatever plays, they ring in that key |
+| **ABYSS** | MORE, KNOB 3 | What makes a low drone dark and not only low: grit between 100 and 500 Hz from what is played, and a rumble under it |
+| **DRIFT** | MORE, KNOB 2 | How far everything wanders by itself, in pitch and level |
+| **ATTACK, RELEASE** | MORE, SELECT and ALGORITHM | How a note comes and goes, 10 ms .. 25 s |
 
-On GitHub: **Use this template** (top right on this page) or fork it, then clone your copy. Rename nothing yet:
-first make sure the unchanged Dinghy builds on your machine.
+## The nine engines
 
-### 2. Set up once
+### A · SWARM
+Four oscillators a note.
 
-You need Linux on x86-64 (or macOS / Windows with Docker or WSL), Python 3 with Pillow, the JieLi toolchain
-and three files of the JieLi AC79 SDK:
+| Knob | |
+|---|---|
+| SPREAD | Unison; detuned by 0.03 .. 4 Hz (a beat that stays the same on every note); then chords and clusters |
+| WARP | Each oscillator pushes its neighbour's phase: from a shimmer to metal |
+| COLOR | The sine folded: more and more overtones |
+| HORN | Towards low brass: brighter as it swells, an octave below joins in |
+| MASS (MORE) | Layers under and over the note: an octave below, an octave above, a twelfth above. Broader, not louder |
 
-```sh
-pip3 install Pillow mido python-rtmidi
-tools/get_toolchain.sh                      # JieLi's clang for the chip, to ~/.jieli/toolchain
-git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
-    https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK
-```
+### B · LAYERS
+Every note is four things with their own levels.
 
-On macOS the build runs the toolchain in a `linux/amd64` Docker container by itself (have Docker running).
-`JIELI_TOOLCHAIN` and `AC79_SDK` point elsewhere if your copies live somewhere else.
+| Knob | |
+|---|---|
+| BOW | The bed from a sine towards a bowed double bass; from 11 celli join an octave up, from 21 violins two octaves up. The line under the name says who plays |
+| BED | How loud the bed is |
+| AIR | Noise in a narrow band two octaves over the note: wind with a pitch |
+| METAL | Now and then the partials of a struck bar swell in and ring out |
+| SUB (MORE) | The sine an octave below, from none to all of it |
 
-### 3. Hear it without an FM-1
+### C · RESⓄN
+Eight modes of something that rings, set off by noise or by strikes.
 
-```sh
-tests/run_host.sh                           # -> build/host/dinghy.wav and screen PNGs
-```
+| Knob | |
+|---|---|
+| MODEL | What rings: HARMONIC, STRING, TUBE, BAR, PLATE, BELL, GONG, HIJAZ |
+| RING | How long: from a thud to minutes |
+| DUST | From steady noise (a bow, wind) to single strikes |
+| BRIGHT | How much of the high modes |
+| SUB (MORE) | A sine an octave below, for what metal has not got |
 
-Host mode runs the same `dinghy.c` on your computer: the sound as a WAV, the screen as images. Most ideas can be
-tried here first, in seconds.
+### D · CHⓄIR
+On every harmonic of the note a narrow band of noise, as many singers a little apart make it; the vowel says how loud
+each one is.
 
-### 4. Your first change
+| Knob | |
+|---|---|
+| VOWEL | U, O, A, E, I and everything between |
+| CHOIR | How many sing: a few voices in tune .. a hall full |
+| SWELL | Each section fades and comes back in its own time |
+| MOVE | The vowels wander by themselves |
+| THROAT (MORE) | Giants .. children |
+| HARMONY (ENV) | Three more sections on degrees of the Hijaz scale over the note; now and then one glides to another |
+| GHOST (ENV) | One more an octave up, falsetto, soft |
 
-Open [firmware/src/dinghy.c](firmware/src/dinghy.c) (~200 lines). The sound is `app_audio()`: it gets an empty
-buffer of stereo frames and adds to it. Make the sine a square:
+On the FM-1 all the choir's notes share what one note may cost: a chord is darker than a single note, and a note that
+fades gives its brightness to the one that comes. (The plugin gives every note everything.)
 
-```c
-s = ((int32_t)ph < 0 ? 8000 : -8000) * amp >> 15;     /* instead of s = (sine(ph) * amp) >> 15; */
-```
+### E · LŸR
+Eight voices after the plan of the SOMA LYRA-8, no scale: each white key is a sensor for one voice, tuned where you
+like. The voices push each other's pitch in pairs, then run through two delays that feed each other.
 
-Run `tests/run_host.sh` again and listen to `build/host/dinghy.wav`. The screen is drawn in `app_main()`, the keys
-are read there too: change the text, add a knob ([docs/API.md](docs/API.md) has every call).
+| Knob | |
+|---|---|
+| SHARP | The wave, from a triangle to nearly a square |
+| FM | How far the voices push each other |
+| TIME | The delay, 20 ms .. 0.73 s; turning it bends what rings |
+| FEEDBK | Each delay into the other; at the top it sustains itself |
+| SOURCE (MORE) | What pushes a pair: its neighbour .. everything that comes out |
+| DRIVE (ALGORITHM) | The delay's output into a clipper |
+| MIX, RATE, DEPTH, DIST (ENV) | The delay's level; how fast and how far two slow oscillators swing its time; how much of the clipped sound |
 
-### 5. Onto the FM-1
+**TUNE (LFO):** press a white key, then KNOB 1 tunes its voice in semitones and KNOB 2 finely. Eight tunings are kept:
+tap **SAVE** for the next one; **SAVE and a white key** puts the tuning into that memory. The octave buttons move all eight.
 
-```sh
-./build.sh                                       # -> build/dinghy.fwsc (fails on what would brick the FM-1)
-python3 tools/fm1_install.py build/dinghy.fwsc   # over USB; asks before it writes, restarts into your build
-python3 tools/fm1_install.py --info              # what runs on the connected FM-1
-```
+### F · NTRⓄN
+Two oscillators a note into one resonant filter and an overdrive, after the plan of the Behringer Neutron.
 
-That is the whole loop: change, hear it on the host, build, install. Back to another firmware, or to the official
-one, with the [FM-1 Firmware Hub](https://thefirmwarehub.com) in Chrome or Edge: Dinghy (and every copy of it)
-answers the hub's updater like every firmware there. Installing firmware is at your own risk.
+| Knob | |
+|---|---|
+| SHAPE | Both oscillators' wave: sine, triangle, saw, square, narrow pulse and between |
+| DETUNE | The second against the first, to 4 Hz |
+| CUTOFF | 30 Hz .. 10 kHz |
+| RESO | The filter's peak; at the top it nearly sings by itself |
+| OSC 2 (MORE) | The second oscillator's interval: an octave down .. two octaves up |
+| DRIVE (ALGORITHM) | The overdrive after the filter |
+| MODE, PULSE, DEPTH, NOISE (ENV) | Low-pass, band-pass or high-pass; how fast and how far a slow oscillator moves the cutoff; noise into the filter |
+| SYNC, PWM, SPEED (LFO) | The second oscillator restarts with the first and sweeps upward; the pulse's width swings, and how fast |
 
-### 6. When it goes wrong
+### G · ⓄBJECT
+Bodies that are rubbed, bowed and scraped. Nothing is struck.
 
-- **It crashes:** the screen shows where (the PC), then the FM-1 restarts. Twice at boot and it goes to the
-  USB rescue by itself.
-- **It won't start at all:** hold **OCT-** while switching on: the USB rescue, no sound, only the updater. Install
-  a working build (or another firmware from the hub) from there.
-- **The build refuses:** it checks for a 64-bit division, a call into the chip ROM, too much RAM, a register touched
-  outside `hal/`. [docs/RULES.md](docs/RULES.md) says why each one matters; read it before your first crash.
+| Knob | |
+|---|---|
+| BODY | GONG, CYMBAL, BOWL (it beats), WATER (a waterphone: its pitches swim), WIRE |
+| EXCITE | RUB (a rubber ball dragged over it), BOW (one of its modes starts to sing), SCRAPE (grit), and between |
+| PRESS | How hard: light wakes the high modes, hard the low ones, rougher |
+| DAMP | How long the body rings |
+| SCALE (MORE) | Its size, two octaves either way |
 
-### 7. Make it yours, release it, get into the hub
+ATTACK is how fast the hand comes, RELEASE how fast it damps the body.
 
-Your name and logo, your own package identity (so the FM-1 and the installers tell your firmware from Dinghy),
-a GitHub release with the `.fwsc`, and how to get listed next to the others in the
-[FM-1 Firmware Hub](https://thefirmwarehub.com): **[docs/MAKE-IT-YOURS.md](docs/MAKE-IT-YOURS.md)**.
+### H · FLUCTUS
+Three layers on one pitch, none of them standing still. After the drone voice of [FRASIL](https://github.com/styvesgoupil/frasil)
+by Styves Goupil (its plan; none of its code).
 
-## Where to go next
+| Knob | |
+|---|---|
+| CHOIR | Three detuned saws through a low-pass that follows the note |
+| PARTIAL | Eight harmonics, each wandering in level and a little in tune |
+| BREATH | Noise through three resonators on the note, its octave and its twelfth |
+| MOTION | How far everything wanders: pitches, the filter, the harmonics, where the note sits |
+| TIMBRE (MORE) | The brightness of all three |
+| DETUNE, STRETCH, GLASS, TIDE (ENV) | The saws apart; the harmonics pulled apart, towards bells; the resonators from air to glass; the brightness rising and falling once a minute |
 
-- **[docs/API.md](docs/API.md)**: everything `platform.c` gives you, with the panel's ids, the screen calls, the
-  audio contract, MIDI, storage, the flash map, timing, the SMK-37.
-- **[docs/SMK37.md](docs/SMK37.md)**: building and installing for the M-Vave SMK-37.
-- **[docs/MAKE-IT-YOURS.md](docs/MAKE-IT-YOURS.md)**: turn Dinghy into your firmware: the name, the package
-  identity, releases, getting into the FM-1 Firmware Hub.
-- **[docs/RULES.md](docs/RULES.md)**: the chip's rules (no FPU, no libgcc, the audio ISR's budget) and what the build
-  checks for you. Read it before your first crash, not after.
+### I · GRANUM
+Grains cut live from what the other engines play (the idea of a live granulator, as
+[GrainBrick](https://github.com/ETRNLIAM/GrainBrick) has it; none of its code). It keeps the last second and a half of
+the other engines; a key plays short pieces of that, many at once, at the key's pitch (C3: as it was played).
 
-## License
+| Knob | |
+|---|---|
+| GRAIN | A piece's length, 10 ms .. 1 s |
+| DENSITY | 1.5 .. 96 pieces a second |
+| SPRAY | How far from the place and the beat each one falls |
+| SCALE | More and more of them an octave, a fifth, a Hijaz degree away |
+| SOURCE (MORE) | ENGINES, or TONE: a tone of its own, so it plays with nothing else sounding |
+| SCAN, REVERSE, SHAPE, LOCK (ENV) | How fast it moves through what is kept; how many play backwards; the window, soft .. struck; LOCK keeps what is there |
 
-GPL-3.0-only, as Felucca and SLOOP: you may change and share it, and whoever gets your firmware gets its source.
-Details, credits and third-party parts in [LICENSING.md](LICENSING.md).
+It listens only while another engine sounds: let that go and the grains go on from what was last there. Sparse grains
+are sent into the reverb a little harder, so they have a space too.
 
-The platform is Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments, with SLOOP's changes (isod89);
-the SMK-37 layer by M. Geisler (genkigenki); the loader's screen after Skiff (illuminus5). Dinghy (the app, the host
-mode, the docs) by zvenson.
+## MIDI and USB
+
+From the platform underneath, not yet checked with DRⓄNE on the hardware: notes in over USB and the TRS jack
+with velocity, pitch bend, the sustain pedal, MIDI clock in and out; USB audio into a computer or phone; the notes you
+play go out over USB-MIDI. The MIDI channel, SYNC, the tempo and the click are on the GLOBAL page.
+
+## Good to know
+
+- Four notes at once, over all engines together.
+- CHⓄIR is the heaviest engine: on the FM-1 its chords are darker than its single notes (see above).
+- At SPACE "for ever" the reverb takes nothing new: what you play then is dry. One step lower it goes in again.
+- DRⓄNE also runs as a VST3 plugin on the Mac (`./dev.sh plugin`), the same code with a window.
+
+## Building it, changing it
+
+[docs/DEVELOPING.md](docs/DEVELOPING.md): how to build the package and the plugin, how to run the firmware on a
+computer, and the rules of the chip. What changed when: [CHANGELOG.md](CHANGELOG.md).
+
+## Credits and licence
+
+GPL-3.0-only: you may change and share it, and whoever gets your firmware gets its source. Details and third-party
+parts in [LICENSING.md](LICENSING.md).
+
+DRⓄNE (the engines, the effects, the screen) by PHRAGMENTS. It is a fork of [Dinghy](https://github.com/zvenson/dinghy)
+by zvenson, which stands on Felucca by Leo Kuroshita (Hügelton Instruments) and SLOOP by isod89; the update loader's
+screen after Skiff (illuminus5). FLUCTUS follows the plan of FRASIL by Styves Goupil; GRANUM the idea of GrainBrick;
+LŸR and NTRⓄN the plans of the SOMA LYRA-8 and the Behringer Neutron, none of their circuits. The screen's font is
+Barlow Condensed (SIL OFL 1.1).

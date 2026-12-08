@@ -16,10 +16,10 @@ TRACE = "TRACE(k,a,b)=printf(\"%c %u %u\\n\",(k),(unsigned)(a),(unsigned)(b))"
 
 def build():
     OUT.mkdir(parents=True, exist_ok=True)
-    exe = OUT / "dinghy-clock"
-    subprocess.run(["cc", "-O2", "-w", "-DDINGHY_HOST", "-D" + TRACE, '-DAPP_VER="test"', "-I" + str(ROOT / "firmware/hal"),
+    exe = OUT / "drone-clock"
+    subprocess.run(["cc", "-O2", "-w", "-DDRONE_HOST", "-D" + TRACE, '-DAPP_VER="test"', "-I" + str(ROOT / "firmware/hal"),
                     "-I" + str(ROOT / "firmware/src"), "-I" + str(ROOT / "firmware/gen"),
-                    "-o", str(exe), str(ROOT / "firmware/src/dinghy.c")], check=True)
+                    "-o", str(exe), str(ROOT / "firmware/src/drone.c")], check=True)
     return exe
 
 

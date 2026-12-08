@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The firmware and the calls around it, one translation unit (see drone_core.h). */
-#define DINGHY_HOST 1
+#define DRONE_HOST 1
 #define DRONE_PLUGIN 1
-#include "../firmware/src/dinghy.c"
+#include "../firmware/src/drone.c"
 #include "drone_core.h"
 
 static int32_t plug_blk[2u * HALF_FRAMES];

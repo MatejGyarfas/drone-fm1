@@ -1,4 +1,4 @@
-# Dinghy API
+# The platform's API
 
 Everything [platform.c](../firmware/src/platform.c) gives your app. One compilation unit: `dinghy.c` includes
 `platform.c` first, so all of this is just there. Nothing here is a library you link against; read the source
@@ -208,7 +208,7 @@ static int slot_save(uint32_t i, const void *p, uint32_t n);
 Each is kept with a magic, its length and a CRC32 ([store.h](../firmware/src/store.h)). A change of size, another
 firmware's data or a broken save reads as "nothing saved": start from your defaults then. `settings_load` and
 `blob_load` leave `p` alone when they fail; `slot_load` reads straight into `p` (no buffer that big), so on -1 it holds
-rubbish. Give your fork its own `STORE_MAGIC` (store.h), so it never takes another Dinghy fork's data for its own.
+rubbish. Give your fork its own `STORE_MAGIC` (store.h), so it never takes another firmware's data for its own.
 
 **Save when nothing sounds.** Erasing holds the interrupts off for some 50 ms a sector (a slot: four): the sound
 drops out. `dinghy.c` saves 2 s after the last change, once all voices are silent. Flash wears out after about
@@ -225,7 +225,7 @@ drops out. `dinghy.c` saves 2 s after the last change, once all voices are silen
 
 The build prints what you use and fails above the limits.
 
-Flash (1 MiB) as Dinghy uses it: the app, the update staging area (FM-1 0xE0000, SMK-37 0xBB000, the platform's) and
+Flash (1 MiB) as DRⓄNE uses it: the app, the update staging area (FM-1 0xE0000, SMK-37 0xBB000, the platform's) and
 the store above. On the FM-1 the other firmwares of the family keep their data in 0x97000..0xFBFFF too; a new firmware
 simply finds its own magic missing and starts fresh. To store elsewhere, change the places in store.h and its
 `FL_RANGE_OK`: the guard that keeps a bug from erasing anything else. On the SMK-37 the RAM flash driver refuses the
@@ -340,7 +340,7 @@ the app asks. 16 KB of RAM for its queue.
 ### kit_backup.h: settings, blobs and slots to a file and back
 
 OberVave's backup protocol over SysEx (`F0 7D t0 t1 cmd ...`, the file's head has it all): HELLO, READ, ERASE, WRITE,
-DONE, only within `store.h`'s regions. `BACKUP_TAG0`/`BACKUP_TAG1` name your firmware (Dinghy `'D' 'Y'`: give your
+DONE, only within `store.h`'s regions. `BACKUP_TAG0`/`BACKUP_TAG1` name your firmware (the default is `'D' 'Y'`: give your
 fork its own two letters), `BACKUP_STOP()` silences it when a restore begins. Call `backup_poll()` after
 `mirror_poll()`; while it returns 1, do nothing else. `tests/backup_test.c` checks it against a fake flash.
 

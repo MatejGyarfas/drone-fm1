@@ -3,7 +3,7 @@
  * firmware's settings, blobs and slots to a file on the computer and writes them back later - after other firmwares
  * were on the FM-1 and may have used the same flash.
  *
- * Over USB-MIDI SysEx, F0 7D t0 t1 cmd ... F7 (7D = non-commercial; t0 t1 = BACKUP_TAG, Dinghy "DY", OberVave "OB":
+ * Over USB-MIDI SysEx, F0 7D t0 t1 cmd ... F7 (7D = non-commercial; t0 t1 = BACKUP_TAG, DRONE "DY", OberVave "OB":
  * give your fork its own two letters, so a page never writes one firmware's file into another; every request gets
  * one reply with the same cmd):
  *   0 HELLO                       -> 0, protocol (1), board (0 FM-1, 1 SMK-37), region count, per region: address
@@ -27,7 +27,7 @@
 #define BACKUP_STOP() ((void)0)
 #endif
 
-#if defined(DINGHY_HOST) && !defined(KIT_BACKUP_TEST)   /* the host keeps its storage in RAM: no flash to back up */
+#if defined(DRONE_HOST) && !defined(KIT_BACKUP_TEST)   /* the host keeps its storage in RAM: no flash to back up */
 static int backup_poll(void) { return 0; }
 #else
 #define BK_HDR0 0x7Du
@@ -149,7 +149,7 @@ static uint32_t bk_handle(const uint8_t *p, uint32_t n, int *reboot)
     return w;
 }
 
-#ifndef DINGHY_HOST
+#ifndef DRONE_HOST
 static void bk_restart(void)                     /* the reply out first, then the firmware starts afresh from the flash */
 {
     uint32_t t0 = fm1_ms;
@@ -169,7 +169,7 @@ static int backup_poll(void)
     int reboot = 0;
     if (ota_frame_get(&p, &n) && (w = bk_handle(p, n, &reboot)) != 0) {
         ota_frame_done();
-#ifndef DINGHY_HOST
+#ifndef DRONE_HOST
         if (usb.config) ota_wire_send(bk_out, w);
 #endif
         if (reboot) bk_restart();

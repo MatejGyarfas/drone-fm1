@@ -1,6 +1,6 @@
 # Licensing
 
-Dinghy is free software under the GNU General Public License, version 3 only (`GPL-3.0-only`, full text in
+DRⓄNE is free software under the GNU General Public License, version 3 only (`GPL-3.0-only`, full text in
 `LICENSE`). You may use, study, change and share it. If you give someone a firmware built from it, give them its
 complete source under the same licence too.
 
@@ -14,7 +14,8 @@ complete source under the same licence too.
 | The update loader's screen: `firmware/loader/ldr_screen.c`, `tests/ldr_screen_test.c` | Copyright (C) 2026 zvenson (from OberVave, the Firmware Hub's look); the idea, a loader that draws, its 5 x 7 letters and the order of things from [Skiff](https://github.com/illuminus5/skiff) by illuminus5, GPL-3.0 |
 | From OberVave: the storage (blobs, slots), `LCD_IDLE`, the SMK-37 wiring of `platform.c`, `store.h`, the pad event queue in `smk_input.h`, `tests/smk_flash_test.c`, `tests/run_tests.sh`, the CI workflow | Copyright (C) 2026 zvenson |
 | From OberVave (0.6): `firmware/src/kit_clock.h` (the MIDI clock lock), `kit_midi.h`, `kit_backup.h`, `kit_link.h`, `kit_mirror.h` and the mirror hooks in `lcd.c`, `MIDI_RT_HOOK` in `usb.c` and `midi_uart.c`; `tests/clock_sync_test.py`, `tests/backup_test.c` | Copyright (C) 2026 zvenson; the backup asked for by dmochen (zvenson/obervave#15) |
-| The app `firmware/src/dinghy.c`, the wiring `platform.c`, the host mode `tests/`, the docs | zvenson |
+| DRⓄNE: the instrument in `firmware/src/drone.c` and `drone_fx.h` (the engines, the effects, the screen), `tools/gen_font.py`'s circled O, the plugin in `plugin/`, the README and the cheat sheet | Copyright (C) 2026 PHRAGMENTS |
+| What DRⓄNE was built from: the app's frame in `firmware/src/drone.c` (formerly `dinghy.c`), the wiring `platform.c`, the host mode `tests/`, `docs/API.md`, `docs/RULES.md` | zvenson (Dinghy, <https://github.com/zvenson/dinghy>, GPL-3.0) |
 
 ## Third-party material
 
@@ -22,18 +23,13 @@ complete source under the same licence too.
 | --- | --- | --- |
 | The screen mirror: `firmware/src/screen_mirror/` (`screen_mirror.c`, `.h`), Copyright (c) 2026 Patrick F. Kellogg, for his [FM-1 Mirror](https://github.com/pfkellogg/fm1-mirror) app | MIT | `firmware/src/screen_mirror/LICENSE` |
 | Barlow Condensed (Medium, SemiBold), rendered into `firmware/gen/felucca_font.h` by `tools/gen_font.py` | SIL OFL 1.1 | `assets/fonts/BarlowCondensed-LICENSE.txt` |
-| Terminus font 8x16 (ter-u16n): Dinghy's screen font, no longer in DRONE's image | SIL OFL 1.1 | `assets/fonts/Terminus-LICENSE.txt` |
+| Terminus font 8x16 (ter-u16n): not in DRONE's image | SIL OFL 1.1 | `assets/fonts/Terminus-LICENSE.txt` |
 | JieLi AC79 SDK: `uboot.boot`, `cfg_tool.bin`, `eq_cfg_hw.bin` are read from your SDK checkout at build time and placed in the package; no SDK files are in this tree | Apache-2.0 | <https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK> |
 
 Engine H (FLUCTUS) follows the plan of the drone voice in FRASIL (Copyright (C) 2026 Styves Goupil, MPL-2.0,
 <https://github.com/styvesgoupil/frasil>): its layers and what wanders in them. No code of FRASIL's is in this tree.
 
-## The logo
-
-`assets/logo.svg` / `logo.png` carry the designburg signet: Copyright (C) designburg, all rights reserved, not under
-the GPL. It marks Dinghy itself; a fork uses its own logo.
-
 ## Trademarks
 
 "Felucca" and "Hügelton Instruments" are names of Hügelton Instruments; "M-VAVE", "FM-1", "SMK-37" and "MKE-P37"
-belong to their owners. Dinghy is not made or endorsed by them.
+belong to their owners. DRⓄNE is not made or endorsed by them.

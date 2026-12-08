@@ -16,7 +16,7 @@ static uint32_t mr_x0, mr_x1, mr_x, mr_y;        /* the window lcd.c writes into
 static uint16_t mr_row[240];
 static uint8_t mr_lost;                          /* rows did not fit: the next pass draws everything again */
 
-#ifndef DINGHY_HOST
+#ifndef DRONE_HOST
 static int mr_send_wait(const uint8_t *m, unsigned n)   /* (blocking: the buffer is full in the middle of a picture) */
 {
     return usb.config && !ota_wire_send(m, n) ? 0 : -1;
