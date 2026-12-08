@@ -176,8 +176,7 @@ Bodies that are rubbed, bowed and scraped. Nothing is struck.
 ATTACK is how fast the hand comes, RELEASE how fast it damps the body.
 
 ### H · FLUCTUS
-Three layers on one pitch, none of them standing still. After the drone voice of [FRASIL](https://github.com/styvesgoupil/frasil)
-by Styves Goupil (its plan; none of its code).
+Three layers on one pitch, none of them standing still.
 
 | Knob | |
 |---|---|
@@ -189,9 +188,7 @@ by Styves Goupil (its plan; none of its code).
 | DETUNE, STRETCH, GLASS, TIDE (ENV) | The saws apart; the harmonics pulled apart, towards bells; the resonators from air to glass; the brightness rising and falling once a minute |
 
 ### I · GRANUM
-Grains cut live from what the other engines play (the idea of a live granulator, as
-[GrainBrick](https://github.com/ETRNLIAM/GrainBrick) has it; none of its code). It keeps the last second and a half of
-the other engines; a key plays short pieces of that, many at once, at the key's pitch (C3: as it was played).
+Grains cut live from what the other engines play. It keeps the last second and a half of the other engines; a key plays short pieces of that, many at once, at the key's pitch (C3: as it was played).
 
 | Knob | |
 |---|---|
@@ -230,6 +227,5 @@ parts in [LICENSING.md](LICENSING.md).
 
 DRⓄNE (the engines, the effects, the screen) by PHRAGMENTS. It is a fork of [Dinghy](https://github.com/zvenson/dinghy)
 by zvenson, which stands on Felucca by Leo Kuroshita (Hügelton Instruments) and SLOOP by isod89; the update loader's
-screen after Skiff (illuminus5). FLUCTUS follows the plan of FRASIL by Styves Goupil; GRANUM the idea of GrainBrick;
-LŸR and NTRⓄN the plans of the SOMA LYRA-8 and the Behringer Neutron, none of their circuits. The screen's font is
+screen after Skiff (illuminus5). LŸR and NTRⓄN follow the plans of the SOMA LYRA-8 and the Behringer Neutron, none of their circuits. The screen's font is
 Barlow Condensed (SIL OFL 1.1).

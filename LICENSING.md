@@ -26,9 +26,6 @@ complete source under the same licence too.
 | Terminus font 8x16 (ter-u16n): not in DRONE's image | SIL OFL 1.1 | `assets/fonts/Terminus-LICENSE.txt` |
 | JieLi AC79 SDK: `uboot.boot`, `cfg_tool.bin`, `eq_cfg_hw.bin` are read from your SDK checkout at build time and placed in the package; no SDK files are in this tree | Apache-2.0 | <https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK> |
 
-Engine H (FLUCTUS) follows the plan of the drone voice in FRASIL (Copyright (C) 2026 Styves Goupil, MPL-2.0,
-<https://github.com/styvesgoupil/frasil>): its layers and what wanders in them. No code of FRASIL's is in this tree.
-
 ## Trademarks
 
 "Felucca" and "Hügelton Instruments" are names of Hügelton Instruments; "M-VAVE", "FM-1", "SMK-37" and "MKE-P37"

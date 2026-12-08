@@ -1220,8 +1220,7 @@ static void engine_g(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     (void)g_dc;
 }
 
-/* ---- engine H, FLUCTUS: after the drone voice of FRASIL (Styves Goupil's firmware for the FM-1, MPL-2.0: its plan,
- * none of its code; that one is floating point, this is not). Every note is three layers on the same pitch:
+/* ---- engine H, FLUCTUS. Every note is three layers on the same pitch:
  * CHOIR: three saws, one in the middle and one a side, detuned, through a low-pass that follows the note;
  * PARTIALS: eight harmonics, each wandering by itself in level and a little in tune;
  * BREATH: noise through three resonators on the note, its octave and its twelfth, from air to glass.
@@ -1392,8 +1391,7 @@ static void engine_h(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     }
 }
 
-/* ---- engine I, GRANUM: grains of what the other engines play (the plan of a live granulator, as GrainBrick's is;
- * no code of it is public and none is here). The last second and a half of the other engines, as they sound before
+/* ---- engine I, GRANUM: grains of what the other engines play (a live granulator). The last second and a half of the other engines, as they sound before
  * ABYSS, DOOM and the space, is kept (one side, half the rate: 64 KB of the pool). A key plays grains cut from it:
  * short pieces under a soft window, many at once, at the key's pitch (C3: as it was played).
  * GRAIN: a piece's length, 10 ms .. 1 s. DENSITY: 1.5 .. 96 a second. SPRAY: how far from the place and the beat
