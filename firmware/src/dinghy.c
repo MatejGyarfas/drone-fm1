@@ -1258,7 +1258,8 @@ static void engine_h(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     hg[0] += ((int32_t)(p_hch * 2048u) - hg[0]) / 4;
     hg[1] += ((int32_t)(p_hpa * 2048u) - hg[1]) / 4;
     hg[2] += ((int32_t)(p_hbr * 2048u) - hg[2]) / 4;
-    mw = (m * (32768 + 2 * m)) >> 15;           /* MOTION's reach: 0 .. 3, three times as wide at the top */
+    mw = (m * ((32768 + 2 * m) >> 2)) >> 13;    /* MOTION's reach: 0 .. 3, three times as wide at the top (the product whole was
+                                                 * past 2^31 from MOTION 13 on: the reach turned negative there, and fell from 13 to 16) */
     h_tide += 415500u;                          /* one turn a minute */
     bright = ((int32_t)p_htim - 8) * 2048 + ((sine(h_tide) * (int32_t)p_htide) >> 5);   /* -0.5 .. 0.5, the tide on it */
     sb = 18022 + (bright * 4) / 5;
