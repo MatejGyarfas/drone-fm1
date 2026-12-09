@@ -1,5 +1,15 @@
 # Changelog
 
+## Not yet released
+
+- LAYERS plays more notes at once: three of them came late on the FM-1. Its silent strings are no longer worked out,
+  from the third note the bed's doubled oscillators go, and from the fourth each note keeps its strings and air on one
+  side (the notes by turns left and right).
+- Every engine is lighter: a sine is looked up in a table, not worked out.
+- LOAD on the GLOBAL page: how much of the processor the sound takes, and the worst moment.
+- AIR and METAL at 0 are really off (they were still worked out).
+- The GLOBAL page opened from a second page is drawn whole.
+
 ## 1.1
 
 - LIGHTS: a backlight for all the keys and buttons, off .. 8, so the panel can be read in the dark. On the GLOBAL

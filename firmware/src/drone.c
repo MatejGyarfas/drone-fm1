@@ -132,13 +132,27 @@ static volatile int32_t att_step = 221, rel_step = 44;
 static uint32_t rnd_state = 0x2545F491u;
 static uint32_t rnd(void) { rnd_state ^= rnd_state << 13; rnd_state ^= rnd_state >> 17; rnd_state ^= rnd_state << 5; return rnd_state; }
 
-static int32_t sine(uint32_t ph)                /* a full cycle over 2^32 -> -32767..32767 (a refined parabola, ~0.1 %) */
+/* A sine is looked up, not worked out: the parabola below cost about a hundredth of the FM-1's time for every sine a
+ * sample (measured, in the emulator), and an engine has dozens. The table (4096 a turn, and the line between two of them: more exact than the parabola was)
+ * is made from it in the first tenth of a second after power-on (d_wake, a few hundred a block); till then the
+ * parabola serves */
+static int16_t d_sin[4096];
+static uint32_t d_warm;                         /* how much of it is made (4096: all; it counts on for CHOIR's curves) */
+static int32_t sine_calc(uint32_t ph)           /* a full cycle over 2^32 -> -32767..32767 (a refined parabola, ~0.1 %) */
 {
     int32_t x = (int32_t)ph >> 16, ax = x < 0 ? -x : x, y, ay;
     y = (x * (32768 - ax)) >> 13;               /* 4x(1-|x|), Q15 */
     ay = y < 0 ? -y : y;
     y += ((((y * ay) >> 15) - y) * 7373) >> 15; /* + 0.225 (y|y| - y) */
     return y > 32767 ? 32767 : y < -32767 ? -32767 : y;
+}
+static inline int32_t sine(uint32_t ph)
+{
+    uint32_t i = ph >> 20;
+    int32_t a, b;
+    if (d_warm < 4096u) return sine_calc(ph);
+    a = d_sin[i]; b = d_sin[(i + 1u) & 4095u];  /* (and the line between two of them: without it a faint hiss stood over a pure tone) */
+    return a + (((b - a) * (int32_t)((ph >> 8) & 4095u)) >> 12);
 }
 
 /* 24 times a quarter while the transport runs (kit_clock.h, in the ISR): a beat clicks, the bar's first one higher */
@@ -190,7 +204,9 @@ static uint32_t isqrt32(uint32_t x)
     return r;
 }
 
-static int32_t cbuf[512], vbuf[512], cst[2][4], vst[2][4];   /* BOW's celli and violins, and their bodies */
+static int32_t cbuf[512], vbuf[512], cst[2][4], vst[2][4];
+static int32_t b_nar;                           /* from the fourth note: each note's strings and air on one side only, 0 .. all the way */
+static int32_t b_thin = 32768;                  /* the bed's second pair of oscillators: all of them .. none (see engine_b) */   /* BOW's celli and violins, and their bodies */
 static uint32_t bvib[NV][4];
 static inline int32_t bow_body(int32_t x, int32_t fp, int32_t fl, int32_t *st)   /* a resonance (Q 2) and a top rolled off, summed */
 {
@@ -219,15 +235,30 @@ static void engine_b(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     sg[1] = (bt_cur < 20480 ? 0 : bt_cur - 20480) * 13107 / 12288;                            /* the violins: to 0.4 */
     sg[0] = (sg[0] * bg[1]) >> 15; sg[1] = (sg[1] * bg[1]) >> 15;                             /* (BED: how loud all the strings are) */
     for (i = 0; i < 2u * n; i++) cbuf[i] = vbuf[i] = 0;
+    /* Three notes of it came late on the real FM-1 (two did not). A note cost twelve sines a sample; now: the violins
+     * and the celli are not worked out where BOW has them silent (BOW 12, as it wakes: no violins), nor their bodies;
+     * and from the third note on the bed's second pair of oscillators goes (with BEAT gone they are in unison with the
+     * first pair, only DRIFT sets them apart): it fades out over half a second and comes back when a note is let go */
+    { uint32_t nb = 0, bn = 2u; for (v = 0; v < NV; v++) if (voice[v].eng == 1u && (voice[v].amp || voice[v].gate)) nb++;
+      (void)bn; b_thin += ((nb >= 3u ? 0 : 32768) - b_thin) / 64; if (nb >= 3u && b_thin < 64) b_thin = 0;
+      /* and from the fourth note each note keeps its celli, violins and air on one side only (the notes by turns left
+       * and right, a little louder there: the chord stays as wide and as loud), half the work for them */
+      b_nar += ((nb >= 4u ? 32768 : 0) - b_nar) / 64; if (nb >= 4u && b_nar > 32704) b_nar = 32768; if (nb < 4u && b_nar < 64) b_nar = 0; }
     bg[1] += ((int32_t)(p_bbed * 2048u) - bg[1]) / 4;
     bg[2] += ((int32_t)(p_bair * 1024u) - bg[2]) / 4;   /* (AIR: 0..32) */
     bg[3] += ((int32_t)(p_bmetal * 2048u) - bg[3]) / 4;
+    for (i = 0; i < 4u; i++) if (bg[i] > 0 && bg[i] < 4) bg[i] = 0;   /* (the division leaves 1 .. 3 on the way to nothing: a layer at
+                                                 * that level was still worked out, at full cost) */
     for (v = 0; v < NV; v++) {
         uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16);
         uint32_t ph[NOSC], st[NOSC], sph = voice[v].sph, sst = base >> 1, mph[3], mst[3], fq;
         int32_t amp = voice[v].amp, g = voice[v].gate << 8, fb[NOSC], oa[NOSC], ma[3], sl, ag, me, pl, pr;
         int32_t nlo[2], nbd[2], lfb[4];
-        uint32_t lph[4], lst[4];
+        uint32_t lph[4], lst[4], nbo = b_thin ? NOSC : 2u;
+        const int32_t thq = (int32_t)(1073741824u / (uint32_t)(32768 + b_thin));   /* 1 / (1 + pair), Q15 */
+        const uint32_t keep = v & 1u;           /* the side this note keeps when four sound */
+        const int32_t gkp = 32768 + ((13573 * b_nar) >> 15), gdr = 32768 - b_nar;   /* the side kept: to 1.41; the other: to nothing */
+        int32_t sgk[4], agk[2];
         if (voice[v].eng != 1u) continue;
         if (!amp && !g) { voice[v].me = 0; voice[v].mst = 0; continue; }
         for (k = 0; k < NOSC; k++) {            /* BED: as the swarm's oscillators wander */
@@ -250,7 +281,7 @@ static void engine_b(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
                 t = k & 1u ? t + d : t - d;
                 bvib[v][k] += VIB[k];
                 t += (uint32_t)(int32_t)(((int64_t)t * ((sine(bvib[v][k]) * 75) >> 15)) >> 15);
-                lst[k] = base > (0x30000000u >> (k >> 1)) ? 0u : t;   /* (too high: left out) */
+                lst[k] = base > (0x30000000u >> (k >> 1)) || !sg[k >> 1] ? 0u : t;   /* (too high, or not playing: left out) */
                 lph[k] = voice[v].lph[k]; lfb[k] = voice[v].lfb[k];
             }
         }
@@ -285,21 +316,28 @@ static void engine_b(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
         ma[2] = (((((me * me) >> 15) * me) >> 15) * bg[3]) >> 18;
         for (k = 0; k < 3u; k++) { mph[k] = voice[v].mph[k]; mst[k] = voice[v].mi[k]; if (!mst[k]) ma[k] = 0; }
         pr = voice[v].mpan; pl = 32767 - pr;
+        for (k = 0; k < 4u; k++) {
+            sgk[k] = (sg[k >> 1] * ((k & 1u) == keep ? gkp : gdr)) >> 15;
+            if (!sgk[k] && (sg[0] | sg[1])) lst[k] = 0;
+        }
+        for (k = 0; k < 2u; k++) agk[k] = ((ag >> 2) * (k == keep ? gkp : gdr)) >> 15;
         for (i = 0; i < n; i++) {
-            int32_t o[NOSC], l, r, s, hv;
+            int32_t o[NOSC], l, r, s, hv, av;
             uint32_t jt;
             if (amp < g) { amp += att; if (amp > g) amp = g; }
             else if (amp > g) { amp -= rel; if (amp < g) amp = g; }
             hv = (hk * (5000 + (amp >> 8))) >> 14;
             jt = ba ? (uint32_t)((((int32_t)rnd() >> 16) * ba) >> 5) : 0u;   /* the bow never runs evenly: the phase shakes (to 0.8 % of a turn) */
-            for (k = 0; k < NOSC; k++) {
+            for (k = 0; k < nbo; k++) {
                 ph[k] += st[k];
                 s = sine(ph[k] + (k & 1u ? jt : 0u - jt) + (uint32_t)(fb[k] * hv));
                 fb[k] = (fb[k] + s) >> 1;
                 o[k] = (s * oa[k]) >> 15;
             }
-            bbuf[2u * i] += (((((o[0] + o[3]) >> 1) * (amp >> 8)) >> 15) * vol) >> 15;   /* (the bed: to its body, below) */
-            bbuf[2u * i + 1u] += (((((o[1] + o[2]) >> 1) * (amp >> 8)) >> 15) * vol) >> 15;
+            if (nbo > 2u) { o[0] = ((o[0] + ((o[3] * (b_thin >> 1)) >> 14)) * thq) >> 15; o[1] = ((o[1] + ((o[2] * (b_thin >> 1)) >> 14)) * thq) >> 15; }   /* (as loud with the pair, without it, and between) */
+            av = ((amp >> 8) * vol) >> 15;      /* the note's level and the volume, once for all its layers */
+            bbuf[2u * i] += (o[0] * av) >> 15;   /* (the bed: to its body, below) */
+            bbuf[2u * i + 1u] += (o[1] * av) >> 15;
             l = r = 0;
             if (sg[0] | sg[1]) {
                 int32_t hs = (31200 * (5000 + (amp >> 8))) >> 14;
@@ -308,30 +346,27 @@ static void engine_b(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
                     lph[k] += lst[k];
                     s = sine(lph[k] + (k & 1u ? jt : 0u - jt) + (uint32_t)(lfb[k] * hs));
                     lfb[k] = (lfb[k] + s) >> 1;
-                    s = (((((s * sg[k >> 1]) >> 15) * (amp >> 8)) >> 15) * vol) >> 15;
+                    s = (((s * sgk[k]) >> 15) * av) >> 15;
                     if (k < 2u) cbuf[2u * i + k] += s; else vbuf[2u * i + k - 2u] += s;
                 }
             }
             sph += sst;
             s = (sine(sph) * sl) >> 16;
             l += s; r += s;
-            if (ag) {
-                for (k = 0; k < 2u; k++) {
-                    int32_t hi;
-                    nlo[k] += (int32_t)(((int64_t)nbd[k] * (int32_t)fq) >> 15);
-                    hi = ((int32_t)(rnd() >> 17) - 16384) - nlo[k] - (nbd[k] >> 3);
-                    nbd[k] += (int32_t)(((int64_t)hi * (int32_t)fq) >> 15);
-                }
-                l += (int32_t)(((int64_t)nbd[0] * ag) >> 15);
-                r += (int32_t)(((int64_t)nbd[1] * ag) >> 15);
+            for (k = 0; k < 2u; k++) if (agk[k]) {
+                int32_t hi;
+                nlo[k] += ((nbd[k] >> 3) * (int32_t)fq) >> 12;   /* (in 32 bits: the band is noise, three bits less of it are not missed) */
+                hi = ((int32_t)(rnd() >> 17) - 16384) - nlo[k] - (nbd[k] >> 3);
+                nbd[k] += ((hi >> 3) * (int32_t)fq) >> 12;
+                if (k) r += ((nbd[1] >> 4) * agk[1]) >> 9; else l += ((nbd[0] >> 4) * agk[0]) >> 9;
             }
             if (me) {
                 s = 0;
                 for (k = 0; k < 3u; k++) { mph[k] += mst[k]; s += (sine(mph[k]) * ma[k]) >> 15; }
                 l += (s * pl) >> 15; r += (s * pr) >> 15;
             }
-            out[2u * i] += (((l * (amp >> 8)) >> 15) * vol) >> 15;
-            out[2u * i + 1u] += (((r * (amp >> 8)) >> 15) * vol) >> 15;
+            out[2u * i] += (l * av) >> 15;
+            out[2u * i + 1u] += (r * av) >> 15;
         }
         for (k = 0; k < NOSC; k++) { voice[v].ph[k] = ph[k]; voice[v].fb[k] = fb[k]; }
         for (k = 0; k < 3u; k++) voice[v].mph[k] = mph[k];
@@ -357,8 +392,8 @@ static void engine_b(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
             x += (int32_t)(((int64_t)(bf_bd[c] + (b2_bd[c] >> 1)) * ba) >> 15);
             x -= (int32_t)(((int64_t)x * ba * 3) >> 18);                /* (as loud as without) */
         } else bf_lo[c] = bf_bd[c] = bl_lo[c] = bl_bd[c] = b2_lo[c] = b2_bd[c] = 0;
-        x += bow_body(cbuf[i] << 6, 1027, 9306, cst[c]);    /* the celli's body: 220 Hz, little over 2 kHz */
-        x += bow_body(vbuf[i] << 6, 2240, 16175, vst[c]);   /* the violins': 480 Hz, little over 3.5 kHz */
+        if (sg[0] || cst[c][0] || cst[c][1] || cst[c][2] || cst[c][3]) x += bow_body(cbuf[i] << 6, 1027, 9306, cst[c]);    /* the celli's body: 220 Hz, little over 2 kHz (only while they play or it still rings) */
+        if (sg[1] || vst[c][0] || vst[c][1] || vst[c][2] || vst[c][3]) x += bow_body(vbuf[i] << 6, 2240, 16175, vst[c]);   /* the violins': 480 Hz, little over 3.5 kHz */
         x -= (int32_t)(((int64_t)x * (sg[0] + sg[1])) >> 16);   /* (the more play, the less each) */
         out[i] += (x + 32) >> 6;
     }
@@ -547,7 +582,6 @@ static struct {
     int32_t dz[6], dzt[6];                      /* SWELL: how far each section has faded */
 } dv[NV];
 static int32_t d_a[DNC];
-static int16_t d_sin[4096];                     /* a turn of sine: two looked up a band a sample (made once, from sine()) */
 static int32_t d_nrm = 32768;                   /* a chord is no louder than a note (see engine_d) */
 static uint8_t d_act[DNC], d_bus[DNC];          /* (d_bus: where each band sits: 0 the middle, 1 left, 2 right) */
 /* The FM-1 has the time for about thirty bands at once: one note. Two notes (fifty) came late, block after block: a
@@ -589,7 +623,6 @@ static void d_curve(uint32_t cnt)               /* the next cnt points of the th
     }
 }
 
-static uint32_t d_warm;
 #ifdef D_DBG
 #include <stdio.h>
 static uint32_t d_dbg_blk, d_dbg_sum, d_dbg_max;
@@ -600,7 +633,7 @@ static void d_wake(void)                        /* every block from power-on, ti
     uint32_t k;
     if (d_warm >= 4096u + 2u * DEN) return;
     if (!d_warm) for (k = 0; k < DNC; k++) d_bus[k] = (uint8_t)(k < 3u || k % 5u == 0u ? 0u : ((k ^ (k >> 1)) & 1u) ? 1u : 2u);   /* the note's first three (most of it) and every fifth in the middle, the others in pairs left and right */
-    if (d_warm < 4096u) { for (k = 0; k < 256u; k++, d_warm++) d_sin[d_warm] = (int16_t)sine(d_warm << 20); }
+    if (d_warm < 4096u) { for (k = 0; k < 256u; k++, d_warm++) d_sin[d_warm] = (int16_t)sine_calc(d_warm << 20); }
     else { d_curve(32u); d_warm += 32u; }
 }
 static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int32_t att, int32_t rel, int32_t drift)
@@ -1776,7 +1809,7 @@ static inline int32_t out_clip(int32_t x)       /* straight to 0.8 of full scale
     return x < 0 ? -a : a;
 }
 
-static void app_audio(int32_t *out, uint32_t n)
+static void app_audio_body(int32_t *out, uint32_t n)
 {
     uint32_t v, i, k, scale, sp = p_spread;
     int32_t wd = (int32_t)(WARP_K[p_warp] - warp_cur), wstep, cd = (int32_t)(COLOR_G[p_color] - color_cur), cstep;
@@ -1970,6 +2003,24 @@ static void app_audio(int32_t *out, uint32_t n)
         out[2u * i + 1u] += s;
         click_left--;
     }
+}
+/* How much of its time the sound takes (the GLOBAL page shows it): a block of n frames has n / 44100 s, 544 ticks of the
+ * 24 MHz counter a frame. Past 100 % the block comes late and the sound breaks; what the screen and the keys need
+ * comes on top. ld_avg: the mean over a second or so, ld_pk: the worst block since the screen last asked */
+static volatile uint32_t ld_avg, ld_pk;         /* Q8 percent */
+#if defined(DRONE_HOST) || defined(DRONE_PLUGIN)
+#define LOAD_T() 0u
+#else
+#define LOAD_T() fm1_ticks()
+#endif
+static void app_audio(int32_t *out, uint32_t n)
+{
+    uint32_t t0 = LOAD_T(), d;
+    app_audio_body(out, n);
+    d = LOAD_T() - t0;
+    d = n ? (d * 47u) / n : 0u;                 /* 100 * 256 / 544.2 = 47.04: Q8 percent */
+    if (d > ld_pk) ld_pk = d;
+    ld_avg += (uint32_t)((int32_t)(d - ld_avg) / 64);
 }
 
 /* ---- notes (main loop) */
@@ -2483,27 +2534,36 @@ __attribute__((unused)) static void draw_midi(uint32_t src, uint32_t bpm10, uint
     draw_text_box(0, 120, 240, &FONT_S, s, run ? C_TXT : C_OFF, 1);
 }
 
+static void draw_load(void)                     /* LOAD: the sound's share of the processor, the mean and the worst block since last time */
+{
+    char s[40], *p;
+    uint32_t a = (ld_avg + 128u) >> 8, k = (ld_pk + 128u) >> 8;
+    ld_pk = 0;
+    p = put(s, "LOAD  "); p = put_u(p, a); p = put(p, " %   PEAK  "); p = put_u(p, k); put(p, " %");
+    draw_text_box(0, 182, 240, &FONT_S, s, k >= 95u ? C_ACC : C_OFF, 1);
+}
 static void draw_global(void)                   /* the GLOBAL page, all of it */
 {
     char s[40], *p;
     lcd_fill(0, 54, 240, 186, C_BLACK);
-    draw_text_box(0, 76, 240, &FONT_S, "GLOBAL", C_ACC, 1);
+    draw_text_box(0, 60, 240, &FONT_S, "GLOBAL", C_ACC, 1);
     p = put(s, "K1 MIDI CH   ");
     if (set.ch) put_u(p, set.ch); else put(p, "OMNI");
-    draw_text_box(0, 98, 240, &FONT_S, s, C_TXT, 1);
-    draw_text_box(0, 115, 240, &FONT_S, set.sync_int ? "K2 SYNC  INTERNAL" : "K2 SYNC  AUTO", C_TXT, 1);
+    draw_text_box(0, 80, 240, &FONT_S, s, C_TXT, 1);
+    draw_text_box(0, 97, 240, &FONT_S, set.sync_int ? "K2 SYNC  INTERNAL" : "K2 SYNC  AUTO", C_TXT, 1);
     p = put(s, "K3 TEMPO  ");
     put_u(p, set.tempo);
-    draw_text_box(0, 132, 240, &FONT_S, s, C_TXT, 1);
-    draw_text_box(0, 149, 240, &FONT_S, set.click ? "K4 CLICK  ON" : "K4 CLICK  OFF", C_TXT, 1);
+    draw_text_box(0, 114, 240, &FONT_S, s, C_TXT, 1);
+    draw_text_box(0, 131, 240, &FONT_S, set.click ? "K4 CLICK  ON" : "K4 CLICK  OFF", C_TXT, 1);
 #if !BOARD_SMK37
     p = put(s, "SEL VIBE LINK  ");
     put(p, LINK_NAME[link_mode % 3u]);
-    draw_text_box(0, 166, 240, &FONT_S, s, C_TXT, 1);
+    draw_text_box(0, 148, 240, &FONT_S, s, C_TXT, 1);
 #endif
     p = put(s, "PRESETS LIGHTS  ");
     if (set.lights) put_u(p, set.lights); else put(p, "OFF");
-    draw_text_box(0, 183, 240, &FONT_S, s, C_TXT, 1);
+    draw_text_box(0, 165, 240, &FONT_S, s, C_TXT, 1);
+    draw_load();
     draw_text_box(0, 202, 240, &FONT_S, "REC = TAP   GLO = BACK", C_OFF, 1);
     draw_text_box(0, 220, 240, &FONT_S, "DR`NE", C_ACC, 1);   /* the firmware's name (` is the circled O) */
 }
@@ -2608,6 +2668,7 @@ static void app_main(void)
     uint32_t prev = 0, k, t_change = 0, dirty = 0, lit_drawn = ~0u, oth_drawn = 0, status_drawn = ~0u;
     uint32_t midi_drawn = ~0u, page = 0, page_drawn = ~0u;   /* page: 0 the keyboard, 1 GLOBAL */
     uint8_t held[27] = {255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};   /* the note each key plays (NO_NOTE, as now with HOLD on: none to stop when it is let go) */
+    uint32_t load_t = 0;
     uint32_t full_seen = 0, full_t = 0, full_on = 0, sv_req = 0, save_t = 0, saved_on = 0, saved_t = 0;
 #ifdef DRONE_PLUGIN
     uint32_t splash = 0, splash_t0 = 0;         /* (the plugin opens on its screen) */
@@ -2967,9 +3028,10 @@ static void app_main(void)
         }
         if (page != (page_drawn & 0xFFu) || page_drawn == ~0u) {
             page_drawn = page; g_page = (uint8_t)page;
-            if (page == 1u) draw_global();
+            if (page == 1u) { lcd_fill(0, 0, 240, 54, C_BLACK); draw_bar(); draw_global(); load_t = fm1_ms; }   /* (the bar too: after a second page it was that page's small one, with a piece of its first row under it) */
             else { lcd_fill(0, 44, 240, 196, C_BLACK); draw_params(); lit_drawn = fx_drawn = midi_drawn = ~0u; }   /* (from 44: a second page's rows begin there, the first page's bar ends at 52) */
         }
+        if (page == 1u && fm1_ms - load_t > 500u) { load_t = fm1_ms; draw_load(); }   /* (GLOBAL: the load, twice a second) */
         if (page != 1u) {                       /* redraw only what changed */
             if (lit != lit_drawn || (oth | edge << 27) != oth_drawn) { lit_drawn = lit; oth_drawn = oth | edge << 27; draw_keys(lit, oth, edge); }
             if ((st = set.space | (uint32_t)set.dark << 8 | freeze << 16 | (uint32_t)set.size << 17 | (uint32_t)set.att << 21 | (uint32_t)set.rel << 25 | page << 29) != fx_drawn || (set.doom | g_fxheld << 8 | (uint32_t)set.edrive << 9 | (uint32_t)set.eng << 14 | (uint32_t)set.fdrive << 18) != fx_drawn2) { fx_drawn = st; fx_drawn2 = set.doom | g_fxheld << 8 | (uint32_t)set.edrive << 9 | (uint32_t)set.eng << 14 | (uint32_t)set.fdrive << 18; draw_fx(freeze); }
