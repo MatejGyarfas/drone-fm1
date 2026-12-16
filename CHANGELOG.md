@@ -7,6 +7,10 @@
   side (the notes by turns left and right).
 - Every engine is lighter: a sine is looked up in a table, not worked out.
 - LOAD on the GLOBAL page: how much of the processor the sound takes, and the worst moment.
+- A guard over the processor: the engines give way for each other's notes (a CHOIR note and a LAYERS note together
+  rattled loudly and froze the panel), and where a block still takes over 80 % of its time they are thinned step by
+  step (ECO 1 .. 4 beside LOAD). If that is not enough, the note that came last is taken out again and the screen says
+  FULL: a note less, never a rattle.
 - AIR and METAL at 0 are really off (they were still worked out).
 - The GLOBAL page opened from a second page is drawn whole.
 

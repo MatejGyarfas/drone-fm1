@@ -217,6 +217,10 @@ play go out over USB-MIDI. The MIDI channel, SYNC, the tempo and the click are o
 
 - Four notes at once, over all engines together.
 - CHⓄIR is the heaviest engine: on the FM-1 its chords are darker than its single notes (see above).
+- The FM-1's processor is small for this much sound, so a guard watches it. When several engines play at once they
+  are thinned a little (CHⓄIR darker, LAYERS without its doubled strings), and if that is not enough the note you
+  played last is taken out again and the screen says FULL. LOAD on the GLOBAL page shows where you are; ECO beside it
+  shows that the guard is at work.
 - At SPACE "for ever" the reverb takes nothing new: what you play then is dry. One step lower it goes in again.
 - DRⓄNE also runs as a VST3 plugin on the Mac (`./dev.sh plugin`), the same code with a window.
 

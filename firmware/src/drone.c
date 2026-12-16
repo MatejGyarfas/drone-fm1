@@ -192,6 +192,16 @@ static volatile uint32_t p_engine, p_bsub = 16, p_bbed, p_bair, p_bmetal, p_bton
 static uint32_t eng_on;                         /* bit e: engine e has a voice sounding (the ISR's) */
 static uint8_t v_eng[NV];                       /* the engine each voice was in last block: one that changes hands starts clean */
 static volatile uint32_t full_hit;              /* counts the notes that found no voice free */
+/* The guard. On the real FM-1 one note of CHOIR takes three quarters of the processor, a note of LAYERS a third: each
+ * engine alone was made to fit, together they did not (a CHOIR note and a LAYERS note: a loud rattle, the panel dead).
+ * So an engine gives way (a) for what the others are playing: g_oth(e) says how many notes of other engines sound;
+ * and (b) by the clock: app_audio measures every block, and where one takes over 80 % of its time g_eco goes up a
+ * step (0 .. 4) at once, and comes down again a step after three calm seconds (longer each time it had to go straight
+ * back up). CHOIR plays fewer bands, LAYERS drops its doubles, then narrows, then its METAL. Where the last step is
+ * not enough, the note that came last is taken out again (the screen says FULL): a note less, never a rattle */
+static volatile uint32_t g_eco;
+static volatile uint32_t g_kill;                /* the guard's last step: these notes (bit v) are taken out, over a tenth of a second */
+static uint32_t g_oth(uint32_t eng);
 static int32_t bg[4];
 static int32_t bbuf[512], bt_cur, bf_lo[2], bf_bd[2], bl_lo[2], bl_bd[2], b2_lo[2], b2_bd[2];   /* the bed on its own, for BOW's body */
 static const uint32_t METAL_R[3] = {180880, 354157, 585433};   /* Q16 */
@@ -239,11 +249,12 @@ static void engine_b(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
      * and the celli are not worked out where BOW has them silent (BOW 12, as it wakes: no violins), nor their bodies;
      * and from the third note on the bed's second pair of oscillators goes (with BEAT gone they are in unison with the
      * first pair, only DRIFT sets them apart): it fades out over half a second and comes back when a note is let go */
-    { uint32_t nb = 0, bn = 2u; for (v = 0; v < NV; v++) if (voice[v].eng == 1u && (voice[v].amp || voice[v].gate)) nb++;
-      (void)bn; b_thin += ((nb >= 3u ? 0 : 32768) - b_thin) / 64; if (nb >= 3u && b_thin < 64) b_thin = 0;
+    { uint32_t nb = g_oth(1u), eco = g_eco; for (v = 0; v < NV; v++) if (voice[v].eng == 1u && (voice[v].amp || voice[v].gate)) nb++;   /* (the other engines' notes count as its own; one of CHOIR for two) */
+      b_thin += ((nb >= 3u || eco >= 1u ? 0 : 32768) - b_thin) / 12; if ((nb >= 3u || eco >= 1u) && b_thin < 64) b_thin = 0;
+      if (eco >= 3u) bg[3] -= bg[3] / 4 + (bg[3] > 0);   /* (the guard's third step: no METAL) */
       /* and from the fourth note each note keeps its celli, violins and air on one side only (the notes by turns left
        * and right, a little louder there: the chord stays as wide and as loud), half the work for them */
-      b_nar += ((nb >= 4u ? 32768 : 0) - b_nar) / 64; if (nb >= 4u && b_nar > 32704) b_nar = 32768; if (nb < 4u && b_nar < 64) b_nar = 0; }
+      b_nar += ((nb >= 4u || eco >= 2u ? 32768 : 0) - b_nar) / 12; if ((nb >= 4u || eco >= 2u) && b_nar > 32704) b_nar = 32768; if (nb < 4u && eco < 2u && b_nar < 64) b_nar = 0; }
     bg[1] += ((int32_t)(p_bbed * 2048u) - bg[1]) / 4;
     bg[2] += ((int32_t)(p_bair * 1024u) - bg[2]) / 4;   /* (AIR: 0..32) */
     bg[3] += ((int32_t)(p_bmetal * 2048u) - bg[3]) / 4;
@@ -638,7 +649,7 @@ static void d_wake(void)                        /* every block from power-on, ti
 }
 static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int32_t att, int32_t rel, int32_t drift)
 {
-    uint32_t v, i, k, s, pw = 0, wtot = 0;
+    uint32_t v, i, k, s, pw = 0, wtot = 0, dbud;
     int32_t choir, swell, harm, ghost, relw, thr, n0 = d_nrm, ns;
 #ifdef D_DBG
     uint32_t d_dbg_now = 0;
@@ -674,13 +685,24 @@ static void engine_d(int32_t *out, uint32_t n, uint32_t scale, int32_t vol, int3
     if (d_warm < 4096u + 2u * DEN) return;      /* (its tables are not made yet: the first tenth of a second after power-on) */
     d_curve(64u);                               /* both curves anew every 23 ms */
     dready = 1;
+#ifdef DRONE_PLUGIN
+    dbud = D_BUDGET;
+#else
+    {                                           /* the guard: 14 bands less for every note another engine plays, and by its steps to a third; never under 8 */
+        static const uint16_t ECO_Q[5] = {256, 192, 144, 108, 80};
+        uint32_t o = g_oth(3u) * 14u;
+        dbud = o + 10u < D_BUDGET ? D_BUDGET - o : 10u;
+        dbud = (dbud * ECO_Q[g_eco > 4u ? 4u : g_eco]) >> 8;
+        if (dbud < 8u) dbud = 8u;
+    }
+#endif
     for (v = 0; v < NV; v++) if (voice[v].eng == 3u && (voice[v].amp || voice[v].gate)) wtot += (uint32_t)(voice[v].amp >> 12) + 16u;
     for (v = 0; v < NV; v++) {
         uint32_t base = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16), na = 0, sum = 0, rms, share, cnt;
         int32_t amp = voice[v].amp, g = voice[v].gate << 8, lvs[6];
         if (voice[v].eng != 3u) continue;
         if (!amp && !g) { for (k = 0; k < DNC; k++) { dv[v].st[k] = 0; dv[v].ci[k] = dv[v].cq[k] = 0; } continue; }
-        share = D_BUDGET * ((uint32_t)(amp >> 12) + 16u) / wtot;   /* this note's part of the bands (a note alone: all) */
+        share = dbud * ((uint32_t)(amp >> 12) + 16u) / wtot;   /* this note's part of the bands (a note alone: all) */
         if (share < D_MIN) share = D_MIN;
         for (i = 0, cnt = 0; i < DNC; i++) {    /* the first of D_PRI that cost something, as many as its part: one not begun
                                                  * yet counts, one that turned out too soft to play (below) does not */
@@ -1839,6 +1861,12 @@ static void app_audio_body(int32_t *out, uint32_t n)
     hsub = ha;                                  /* the octave below: up to as loud as one oscillator */
     ab_low = 0;
     eng_on = 0;
+    for (v = 0; v < NV; v++) if (g_kill >> v & 1u) {   /* (the guard took this note out: gone in fifteen blocks, whatever its RELEASE) */
+        int32_t a = voice[v].amp;
+        voice[v].gate = 0;
+        a -= (a >> 2) + 4096; voice[v].amp = a > 0 ? a : 0;
+        if (a <= 0) g_kill &= ~(1u << v);
+    }
     for (v = 0; v < NV; v++) {                  /* every voice plays in the engine it was started in. One that has changed
                                                  * hands (it was silent, or as good as) starts clean: nothing of the other's rings on */
         uint32_t e = voice[v].eng;
@@ -2013,14 +2041,38 @@ static volatile uint32_t ld_avg, ld_pk;         /* Q8 percent */
 #else
 #define LOAD_T() fm1_ticks()
 #endif
+static uint32_t g_oth(uint32_t eng)             /* the notes the other engines play, as LAYERS notes (one of CHOIR: two; LYR, all of it: two) */
+{
+    uint32_t v, c = 0;
+    for (v = 0; v < NV; v++) if (voice[v].eng != eng && (voice[v].amp || voice[v].gate)) c += voice[v].eng == 3u ? 2u : 1u;
+    if (eng != 4u && e_gate) c += 2u;
+    return c;
+}
 static void app_audio(int32_t *out, uint32_t n)
 {
+    static uint32_t cool, calm, hold = 520u, since = 100000u;
     uint32_t t0 = LOAD_T(), d;
     app_audio_body(out, n);
     d = LOAD_T() - t0;
     d = n ? (d * 47u) / n : 0u;                 /* 100 * 256 / 544.2 = 47.04: Q8 percent */
     if (d > ld_pk) ld_pk = d;
     ld_avg += (uint32_t)((int32_t)(d - ld_avg) / 64);
+    if (since < 100000u) since++;               /* the guard's steps (see g_eco) */
+    if (cool) cool--;
+    if (d > 20480u) {                           /* over 80 %: a step up now (then four blocks for it to tell) */
+        calm = 0;
+        if (!cool && g_eco < 4u) {
+            g_eco += d > 25600u && g_eco < 3u ? 2u : 1u; cool = 3;   /* (over 100 %: two steps) */
+            if (since < 700u && hold < 10000u) hold *= 2u;   /* (it had only just come down: stay up longer this time) */
+        } else if (!cool && !g_kill) {          /* all the steps taken and still over: the note that came last goes */
+            uint32_t v, pick = NV, best = 0;
+            for (v = 0; v < NV; v++) if (voice[v].gate && voice[v].age >= best) { best = voice[v].age; pick = v; }
+            if (pick < NV) { g_kill |= 1u << pick; full_hit++; }
+            cool = 20;
+        }
+    } else if (d < 14080u) {                    /* under 55 % for three seconds (or what it has grown to): a step down */
+        if (++calm > hold) { calm = 0; if (g_eco) { g_eco--; since = 0; } else hold = 520u; }
+    } else calm = 0;
 }
 
 /* ---- notes (main loop) */
@@ -2539,7 +2591,8 @@ static void draw_load(void)                     /* LOAD: the sound's share of th
     char s[40], *p;
     uint32_t a = (ld_avg + 128u) >> 8, k = (ld_pk + 128u) >> 8;
     ld_pk = 0;
-    p = put(s, "LOAD  "); p = put_u(p, a); p = put(p, " %   PEAK  "); p = put_u(p, k); put(p, " %");
+    p = put(s, "LOAD "); p = put_u(p, a); p = put(p, " %  PEAK "); p = put_u(p, k); p = put(p, " %");
+    if (g_eco) { p = put(p, "  ECO "); put_u(p, g_eco); }   /* (the guard is at it: its step) */
     draw_text_box(0, 182, 240, &FONT_S, s, k >= 95u ? C_ACC : C_OFF, 1);
 }
 static void draw_global(void)                   /* the GLOBAL page, all of it */
