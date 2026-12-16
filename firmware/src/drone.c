@@ -1861,10 +1861,10 @@ static void app_audio_body(int32_t *out, uint32_t n)
     hsub = ha;                                  /* the octave below: up to as loud as one oscillator */
     ab_low = 0;
     eng_on = 0;
-    for (v = 0; v < NV; v++) if (g_kill >> v & 1u) {   /* (the guard took this note out: gone in fifteen blocks, whatever its RELEASE) */
+    for (v = 0; v < NV; v++) if (g_kill >> v & 1u) {   /* (the guard took this note out: gone in a fifth of a second, whatever its RELEASE) */
         int32_t a = voice[v].amp;
         voice[v].gate = 0;
-        a -= (a >> 2) + 4096; voice[v].amp = a > 0 ? a : 0;
+        a -= (a >> 3) + 1024; voice[v].amp = a > 0 ? a : 0;
         if (a <= 0) g_kill &= ~(1u << v);
     }
     for (v = 0; v < NV; v++) {                  /* every voice plays in the engine it was started in. One that has changed
@@ -2070,7 +2070,7 @@ static void app_audio(int32_t *out, uint32_t n)
             if (pick < NV) { g_kill |= 1u << pick; full_hit++; }
             cool = 20;
         }
-    } else if (d < 14080u) {                    /* under 55 % for three seconds (or what it has grown to): a step down */
+    } else if (d < 16900u) {                    /* under 66 % for three seconds (or what it has grown to): a step down */
         if (++calm > hold) { calm = 0; if (g_eco) { g_eco--; since = 0; } else hold = 520u; }
     } else calm = 0;
 }
@@ -2096,6 +2096,15 @@ static void play(uint32_t note, uint32_t vel)
         if (score < best) { best = score; pick = v; }
     }
     if (pick >= NV) { full_hit++; return; }     /* all four held: it does not sound (the screen says so) */
+    /* The guard, before the note and not after it: a note that was let in and then taken out again was heard as a short
+     * loud knock (it had begun, the blocks around it came late, and it was cut). So where the engines are thinned nearly
+     * all the way and the processor is still over 62 % busy, the note is not begun at all (FULL); and where it is over
+     * 45 %, the engines are thinned two steps ahead of the note, not after the first late block (they come back by
+     * themselves, a step every three calm seconds) */
+    if (!voice[pick].gate && ld_avg) {
+        if (g_eco >= 3u && ld_avg > 15872u) { full_hit++; return; }
+        if (ld_avg > 11520u) { uint32_t s2 = g_eco + 2u; g_eco = s2 > 4u ? 4u : s2; }
+    }
     voice[pick].eng = (uint8_t)e;
     voice[pick].note = (uint8_t)note;
     voice[pick].age = ++ages;
