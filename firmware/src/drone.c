@@ -2830,6 +2830,9 @@ static void app_main(void)
 #endif
 
         b = fm1_input_edges(&rel);              /* buttons pressed since the last call (bit = button id) */
+#ifdef SLOT_N
+        if (fm1_ms - splash_t0 < 600u) b &= ~(1u << BTN_HOME);   /* (HOME still down from the firmware before: not a press) */
+#endif
         link_buttons(b, rel);                   /* (VIBE LINK ON: they go out as well) */
         link_master();
         if (b & (1u << BTN_OCT_DOWN) && oct > -3) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
@@ -2898,6 +2901,14 @@ static void app_main(void)
         if (b & (1u << BTN_LFO) && set.eng == 5u) page = page == 5u ? 0 : 5u;   /* OSC: NTRON's SYNC and PWM */
         if (b & (1u << BTN_LFO) && set.eng == 4u) page = page == 4u ? 0 : 4u;   /* TUNE: LYRA's eight voices */
         if (b & (1u << BTN_HOME)) page = 0;
+#ifdef SLOT_N                                   /* more than one firmware in the flash: HOME held 1.5 s wakes the next */
+        {
+            static uint32_t home_t;
+            if (b & (1u << BTN_HOME)) home_t = fm1_ms | 1u;
+            if (rel & (1u << BTN_HOME)) home_t = 0;
+            if (home_t && fm1_ms - home_t > 1500u) slot_next();
+        }
+#endif
         if ((page == 3u && (set.eng < 3u || set.eng == 6u)) || (page == 4u && set.eng != 4u) || (page == 5u && set.eng != 5u)) page = 0;
         if (page == 1u && (e = link_enc_take(ENC_PRESETS)) != 0) {   /* GLOBAL: PRESETS is LIGHTS there */
             int32_t c = (int32_t)set.lights + e;

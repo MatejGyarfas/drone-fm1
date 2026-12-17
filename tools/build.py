@@ -166,9 +166,12 @@ def build_loader():
 
 # ---- app
 
-def build_app():
+def build_app(xip=None, defs=(), ver=None, slot=None):
+    """xip, slot: another place and room in the app area (tools/build_slots.py); defs, ver: more -D, the version shown"""
+    xip = xip or APP_XIP
+    slot = slot or APP_SLOT
     flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ifirmware/gen", f'-DFELUCCA_ID="{PRODUCT}"',
-             f'-DAPP_VER="{VERSION or "1.1"}"']
+             f'-DAPP_VER="{ver or VERSION or "1.1"}"', *defs]
     if BOARD == "smk37":
         if not re.fullmatch(r"[A-Z0-9]{1,7}", DATA_FAMILY):
             raise SystemExit("DATA_FAMILY: 1..7 of A-Z 0-9")
@@ -181,12 +184,13 @@ def build_app():
     tc_all(*cmds)
     elf = OUT / "drone.elf"
     ld = FW / "app.ld"
-    if APP_SLOT != 0x8DFBC:          # another board's app slot (SMK-37): the same script, its XIP length
+    if slot != 0x8DFBC or xip != 0x02000120:   # another board's app slot (SMK-37), or a slot: the same script, its place and length
         txt = ld.read_text()
-        if txt.count("LENGTH = 0x8DFBC") != 1:
-            raise SystemExit("app.ld: the XIP LENGTH line was not found")
+        old = "XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC"
+        if txt.count(old) != 1:
+            raise SystemExit("app.ld: the XIP line was not found")
         ld = OUT / "app.ld"
-        ld.write_text(txt.replace("LENGTH = 0x8DFBC", f"LENGTH = {APP_SLOT:#X}".replace("0X", "0x")))
+        ld.write_text(txt.replace(old, f"XIP    (rx)  : ORIGIN = 0x{xip:08X}, LENGTH = 0x{slot:X}"))
     tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", ld, OUT / "crt0.o", OUT / "fm1_vec.o",
        OUT / "fm1_isr.o", OUT / "drone.o", "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin"):
@@ -209,20 +213,22 @@ def build_app():
             raise SystemExit(f"{lname} {load:#x} is not word aligned")
         blob = (OUT / sect).read_bytes() if (OUT / sect).exists() else b""
         if blob:
-            if load - APP_XIP < len(img):
+            if load - xip < len(img):
                 raise SystemExit(f"{lname} overlaps the image")
-            img += b"\xff" * (load - APP_XIP - len(img))
+            img += b"\xff" * (load - xip - len(img))
             img += blob
     img += b"\xff" * (-len(img) % 4)
     (OUT / "drone.bin").write_bytes(img)
     return bytes(img), syms, dis, rt
 
 
-def check(img, syms, dis, rt):
+def check(img, syms, dis, rt, xip=None, slot=None):
     errors, notes = [], []
+    xip = xip or APP_XIP
+    slot = slot or APP_SLOT
     m = re.search(r"^([0-9a-f]+) .*\s_start$", syms, re.M)
-    if not m or int(m.group(1), 16) != APP_XIP:
-        errors.append(f"_start is not at {APP_XIP:#x}")
+    if not m or int(m.group(1), 16) != xip:
+        errors.append(f"_start is not at {xip:#x}")
     if img[:4] != bytes.fromhex("04818000"):
         errors.append(f"image starts with {img[:4].hex()}, not the entry stub")
     rt_calls = [ln for ln in rt.splitlines() if re.search(r"\bcall\b", ln)]
@@ -238,7 +244,7 @@ def check(img, syms, dis, rt):
             val = (int(v[0]) & 0xFFFFFFFF) if v[0] else int(v[1], 16) & 0xFFFFFFFF
             if 0xFFC00000 <= val < 0xFFD00000:
                 errors.append(f"reference to ROM address {val:#010x}")
-    if len(img) > APP_SLOT:
+    if len(img) > slot:
         errors.append(f"image {len(img)} B exceeds the app slot")
 
     def sym(name):
@@ -246,7 +252,7 @@ def check(img, syms, dis, rt):
         return int(mm.group(1), 16) if mm else 0
     ram = sym("_bss_end") - 0x01C08000
     pool = sym("_pool_end") - 0x01C20000
-    notes.append(f"image {len(img)} B of {APP_SLOT}; RAM .data+.bss {ram} B of 98304; pool {pool} B of 344064")
+    notes.append(f"image {len(img)} B of {slot}; RAM .data+.bss {ram} B of 98304; pool {pool} B of 344064")
     if ram > 96 * 1024:
         errors.append(f"RAM .data+.bss {ram} B > 96 KiB")
     return errors, notes

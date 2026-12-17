@@ -92,6 +92,9 @@ static void fm1_led_backlight(uint32_t ns)
 #include "fm1_adc.h"                            /* (SMK: smk_input.h stands in, MASTER = K1) */
 #endif
 #include "bootguard.h"
+#ifdef SLOT_N
+#include "fm1_slot.h"                           /* more than one firmware in the flash (tools/build_slots.py) */
+#endif
 
 #ifndef APP_NAME
 #define APP_NAME "DRONE"
@@ -438,6 +441,19 @@ static void platform_poll(void)
     }
 }
 
+#ifdef SLOT_N
+static void slot_next(void)                     /* the next firmware in the flash: a reset, and it wakes */
+{
+    uint32_t n = (SLOT_N + 1u) % SLOT_COUNT;
+    if (n && !fm1_slot_present(n)) n = 0;
+    fm1_irq_off();
+    fm1_audio_stop();
+    bootguard_clear(&bootguard);                /* (asked for: not a start that failed) */
+    fm1_slot_set(n);
+    fm1_reboot();
+}
+#endif
+
 static void fm1_fault(const fm1_crash_t *c)
 {
     char b[12];
@@ -462,6 +478,12 @@ void fm1_cstart(void)
     extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
     extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
     uint32_t *s, *d, p3, boot_mode;
+#if defined(SLOT_N) && SLOT_N == 0                /* slot 0 is where the chip starts: another slot was asked for and is there */
+    {
+        uint32_t n = fm1_slot_take();
+        if (n && n < SLOT_COUNT && fm1_slot_present(n)) fm1_slot_jump(n);
+    }
+#endif
     fm1_time_init();
     fm1_reset_reason();
     p3 = fm1_boot.p3_rst;
