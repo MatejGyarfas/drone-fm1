@@ -2672,6 +2672,10 @@ static int32_t splash_ease(uint32_t t, uint32_t t0, uint32_t t1)   /* 0 .. 256 b
 }
 #ifdef SLOT_N
 static uint32_t home_arm;                       /* HOME was seen up since this firmware woke */
+static uint32_t home_go;                        /* the next firmware was asked for: the way out closes first */
+#define SLOT_DUCK home_go
+#else
+#define SLOT_DUCK 0u
 #endif
 static void splash_draw(uint32_t t)             /* t: milliseconds since it began */
 {
@@ -2915,7 +2919,11 @@ static void app_main(void)
             static uint32_t home_t, home_on;
             if (b & (1u << BTN_HOME)) { home_t = fm1_ms; home_on = 1; }
             if (rel & (1u << BTN_HOME)) home_on = 0;
-            if (home_on && fm1_ms - home_t > 1500u) slot_next();   /* (however long it is held after that: the next wakes once) */
+            if (home_on && fm1_ms - home_t > 1500u && !home_go) { home_go = 1; home_t = fm1_ms; }   /* (however long it is held after that: once) */
+            if (home_go) {                      /* the way out closes (35 ms), a few blocks of nothing, then the next wakes */
+                sv_duck = 1;
+                if (sv_shut > 6u || fm1_ms - home_t > 400u) slot_next();
+            }
         }
 #endif
         if ((page == 3u && (set.eng < 3u || set.eng == 6u)) || (page == 4u && set.eng != 4u) || (page == 5u && set.eng != 5u)) page = 0;
@@ -3146,6 +3154,6 @@ static void app_main(void)
                 dirty = 0; sv_req = 0; sv_duck = 0;
                 saved_on = 1; saved_t = fm1_ms;
             } else sv_duck = 1;
-        } else sv_duck = 0;
+        } else sv_duck = SLOT_DUCK;
     }
 }

@@ -446,10 +446,17 @@ static void slot_next(void)                     /* the next firmware in the flas
 {
     uint32_t n = (SLOT_N + 1u) % SLOT_COUNT;
     if (n && !fm1_slot_present(n)) n = 0;
-    fm1_irq_off();
-    fm1_audio_stop();
+    uint32_t i;
+    fm1_irq_off();                              /* (the way out is closed by now: drone.c fades it first) */
+    for (i = 0; i < 2u * HALF_WORDS; i++) abuf[i] = 0;   /* nothing renders any more: what goes round is silence */
+    fm1_audio_mute();                           /* the codec shut while its clocks still run, and time for it to settle: */
+    for (i = 0; i < 60u; i++) { fm1_delay_ms(1); fm1_wdt_feed(); }   /* no step when they stop */
     bootguard_clear(&bootguard);                /* (asked for: not a start that failed) */
-    fm1_slot_set(n);
+#if SLOT_N == 1                                 /* a trial of two ways. From slot 1: no reset at all, the codec is never left alone */
+    fm1_guard_unlock_top();                     /* (slot 0 starts as after a reset: it writes the mailbox) */
+    fm1_slot_jump(0);
+#endif
+    fm1_slot_set(n);                            /* from slot 0: the chip reset (the pins float till the next firmware has them) */
     fm1_reboot();
 }
 #endif
