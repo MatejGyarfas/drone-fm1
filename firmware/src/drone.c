@@ -2670,6 +2670,9 @@ static int32_t splash_ease(uint32_t t, uint32_t t0, uint32_t t1)   /* 0 .. 256 b
     u = 256 - (int32_t)((t - t0) * 256u / (t1 - t0));
     return 256 - ((u * u) >> 8);
 }
+#ifdef SLOT_N
+static uint32_t home_arm;                       /* HOME was seen up since this firmware woke */
+#endif
 static void splash_draw(uint32_t t)             /* t: milliseconds since it began */
 {
     static uint32_t drawn_name = ~0u, drawn_sub = ~0u, drawn_meta = ~0u;
@@ -2830,8 +2833,11 @@ static void app_main(void)
 #endif
 
         b = fm1_input_edges(&rel);              /* buttons pressed since the last call (bit = button id) */
-#ifdef SLOT_N
-        if (fm1_ms - splash_t0 < 600u) b &= ~(1u << BTN_HOME);   /* (HOME still down from the firmware before: not a press) */
+#ifdef SLOT_N                                   /* HOME still down from the firmware before is not a press: it counts once it was seen up */
+        if (!home_arm) {
+            if (fm1_ms - splash_t0 > 400u && !(fm1_in.buttons >> BTN_HOME & 1u)) home_arm = 1;
+            b &= ~(1u << BTN_HOME); rel &= ~(1u << BTN_HOME);
+        }
 #endif
         link_buttons(b, rel);                   /* (VIBE LINK ON: they go out as well) */
         link_master();
@@ -2905,8 +2911,8 @@ static void app_main(void)
         {
             static uint32_t home_t;
             if (b & (1u << BTN_HOME)) home_t = fm1_ms | 1u;
-            if (rel & (1u << BTN_HOME)) home_t = 0;
-            if (home_t && fm1_ms - home_t > 1500u) slot_next();
+            if (!(fm1_in.buttons >> BTN_HOME & 1u)) home_t = 0;
+            if (home_arm && home_t && fm1_ms - home_t > 1500u) slot_next();   /* (however long it is held after that: the next wakes once) */
         }
 #endif
         if ((page == 3u && (set.eng < 3u || set.eng == 6u)) || (page == 4u && set.eng != 4u) || (page == 5u && set.eng != 5u)) page = 0;
