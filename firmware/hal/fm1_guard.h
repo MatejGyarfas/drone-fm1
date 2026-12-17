@@ -51,6 +51,13 @@ static void fm1__dbg_lock(void)
         FM1_DBG_WR_EN = 0xE7u;
 }
 
+static void fm1_guard_pc_open(uint32_t hi)      /* the PC limit up to hi: before a jump into another firmware in the flash (fm1_slot.h) */
+{
+    fm1__dbg_unlock();
+    FM1_PC_LIMIT0_H = hi;
+    fm1__dbg_lock();
+}
+
 static void fm1_guard_enable(uint32_t which)
 {
     fm1__dbg_unlock();

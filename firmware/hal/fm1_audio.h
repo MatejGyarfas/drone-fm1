@@ -87,4 +87,10 @@ FM1_INLINE void fm1_audio_ack_aux(uint8_t p)   /* the other three pendings */
 FM1_INLINE uint32_t fm1_audio_free_half(void) { return ((FM1_ALNK_CON0 >> 15) & 1u) ^ 1u; }   /* 0 / 1 */
 FM1_INLINE void fm1_audio_ack_half(void) { FM1_ALNK_CON2 |= 0x08u; }
 FM1_INLINE void fm1_audio_stop(void) { FM1_ALNK_CON0 &= ~0x800u; }
+/* the audio out is running already (a firmware before us left it so, from the same buffer): only the interrupt is ours */
+FM1_INLINE void fm1_audio_rejoin(void (*isr)(void), uint32_t prio)
+{
+    FM1_ALNK_CON2 = 0x0Fu;
+    fm1_irq_attach(FM1_IRQ_ALNK0, isr, prio);
+}
 FM1_INLINE void fm1_audio_mute(void) { fm1__pc_out(6, 0); }   /* the codec line that fm1_audio_init opens last: shut, the clocks still running */

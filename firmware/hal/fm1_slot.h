@@ -20,6 +20,11 @@ static uint32_t fm1_slot_take(void)            /* the slot asked for, once: the 
     FM1_SLOT_WORD = 0;
     return (w & 0xFFFFFF00u) == FM1_SLOT_MAGIC ? w & 0xFFu : 0u;
 }
+/* A warm hand-over: the firmware before left the audio out running (codec, clocks, DMA: nothing of it is touched, so
+ * nothing is heard) from a buffer at this address. The next one joins it if its own buffer is at the same place. */
+#define FM1_SLOT_WARM (*(volatile uint32_t *)0x01C7FD44u)
+static void fm1_slot_warm_set(uint32_t buf) { FM1_SLOT_WARM = buf; }
+static uint32_t fm1_slot_warm_take(void) { uint32_t w = FM1_SLOT_WARM; FM1_SLOT_WARM = 0; return w; }
 static void fm1_slot_set(uint32_t n) { FM1_SLOT_WORD = FM1_SLOT_MAGIC | (n & 0xFFu); }
 static int fm1_slot_present(uint32_t n) { return *(const volatile uint32_t *)FM1_SLOT_ENTRY(n) == FM1_SLOT_STUB; }
 static void fm1_slot_jump(uint32_t n) { ((void (*)(void))FM1_SLOT_ENTRY(n))(); }

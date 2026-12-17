@@ -2626,7 +2626,11 @@ static void draw_global(void)                   /* the GLOBAL page, all of it */
     if (set.lights) put_u(p, set.lights); else put(p, "OFF");
     draw_text_box(0, 165, 240, &FONT_S, s, C_TXT, 1);
     draw_load();
+#ifdef SLOT_N                                   /* (which of the firmwares in the flash this is: no first screen says it after a warm hand-over) */
+    draw_text_box(0, 202, 240, &FONT_S, "THIS IS  V " APP_VER, C_ACC, 1);
+#else
     draw_text_box(0, 202, 240, &FONT_S, "REC = TAP   GLO = BACK", C_OFF, 1);
+#endif
     draw_text_box(0, 220, 240, &FONT_S, "DR`NE", C_ACC, 1);   /* the firmware's name (` is the circled O) */
 }
 

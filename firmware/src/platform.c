@@ -442,22 +442,17 @@ static void platform_poll(void)
 }
 
 #ifdef SLOT_N
-static void slot_next(void)                     /* the next firmware in the flash: a reset, and it wakes */
+static void slot_next(void)                     /* the next firmware in the flash wakes: no reset, and the audio out is left running */
 {
-    uint32_t n = (SLOT_N + 1u) % SLOT_COUNT;
+    uint32_t i, n = (SLOT_N + 1u) % SLOT_COUNT;
     if (n && !fm1_slot_present(n)) n = 0;
-    uint32_t i;
     fm1_irq_off();                              /* (the way out is closed by now: drone.c fades it first) */
     for (i = 0; i < 2u * HALF_WORDS; i++) abuf[i] = 0;   /* nothing renders any more: what goes round is silence */
-    fm1_audio_mute();                           /* the codec shut while its clocks still run, and time for it to settle: */
-    for (i = 0; i < 60u; i++) { fm1_delay_ms(1); fm1_wdt_feed(); }   /* no step when they stop */
     bootguard_clear(&bootguard);                /* (asked for: not a start that failed) */
-#if SLOT_N == 1                                 /* a trial of two ways. From slot 1: no reset at all, the codec is never left alone */
-    fm1_guard_unlock_top();                     /* (slot 0 starts as after a reset: it writes the mailbox) */
-    fm1_slot_jump(0);
-#endif
-    fm1_slot_set(n);                            /* from slot 0: the chip reset (the pins float till the next firmware has them) */
-    fm1_reboot();
+    fm1_guard_unlock_top();                     /* (the next starts as after a reset: it writes the mailbox) */
+    fm1_guard_pc_open(FM1_SLOT_ENTRY(0) + 0x8DFBCu);   /* (and runs from its own place in the app area) */
+    fm1_slot_warm_set((uint32_t)(uintptr_t)abuf);
+    fm1_slot_jump(n);
 }
 #endif
 
@@ -524,6 +519,10 @@ void fm1_cstart(void)
 #if BOARD_SMK37
     smk_trim_read();                            /* (after fm1_input_init: it sets the defaults first) */
     smk_owner_check();
+#endif
+#ifdef SLOT_N                                   /* handed over warm, and our buffer is where the DMA already reads: nothing to bring up */
+    if (fm1_slot_warm_take() == (uint32_t)(uintptr_t)abuf) fm1_audio_rejoin(isr_alnk0, 3);
+    else
 #endif
     fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);   /* (abuf is zero: .bss) */
     usb_start();
