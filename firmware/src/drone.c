@@ -2833,9 +2833,12 @@ static void app_main(void)
 #endif
 
         b = fm1_input_edges(&rel);              /* buttons pressed since the last call (bit = button id) */
-#ifdef SLOT_N                                   /* HOME still down from the firmware before is not a press: it counts once it was seen up */
-        if (!home_arm) {
-            if (fm1_ms - splash_t0 > 400u && !(fm1_in.buttons >> BTN_HOME & 1u)) home_arm = 1;
+#ifdef SLOT_N                                   /* HOME still down from the firmware before is not a press: it counts once it was let go */
+        if (home_arm < 3u) {                    /* (0 the first pass, 1 the first 400 ms, 2 it came down with us: till it is up, 3 ours) */
+            if (b & (1u << BTN_HOME)) home_arm = 2;
+            else if (home_arm == 2u) { if (rel & (1u << BTN_HOME)) home_arm = 3; }
+            else if (home_arm == 1u && fm1_ms - splash_t0 > 400u) home_arm = 3;
+            else if (home_arm == 0u) home_arm = 1;
             b &= ~(1u << BTN_HOME); rel &= ~(1u << BTN_HOME);
         }
 #endif
@@ -2909,10 +2912,10 @@ static void app_main(void)
         if (b & (1u << BTN_HOME)) page = 0;
 #ifdef SLOT_N                                   /* more than one firmware in the flash: HOME held 1.5 s wakes the next */
         {
-            static uint32_t home_t;
-            if (b & (1u << BTN_HOME)) home_t = fm1_ms | 1u;
-            if (!(fm1_in.buttons >> BTN_HOME & 1u)) home_t = 0;
-            if (home_arm && home_t && fm1_ms - home_t > 1500u) slot_next();   /* (however long it is held after that: the next wakes once) */
+            static uint32_t home_t, home_on;
+            if (b & (1u << BTN_HOME)) { home_t = fm1_ms; home_on = 1; }
+            if (rel & (1u << BTN_HOME)) home_on = 0;
+            if (home_on && fm1_ms - home_t > 1500u) slot_next();   /* (however long it is held after that: the next wakes once) */
         }
 #endif
         if ((page == 3u && (set.eng < 3u || set.eng == 6u)) || (page == 4u && set.eng != 4u) || (page == 5u && set.eng != 5u)) page = 0;
