@@ -448,10 +448,37 @@ static void platform_poll(void)
 
 #ifdef SLOT_N
 static int slot_there(uint32_t n) { return n < SLOT_COUNT && (n == 0u || fm1_slot_present(n)); }
+/* Which firmware ran last: one word in the last blob's sector (DRONE keeps nothing in the blobs), written when another
+ * is woken, with the way out closed already. After a power-on slot 0 wakes that one (slot_boot). */
+#define SLOT_LAST_BLOB (NBLOB - 1u)
+#define SLOT_LAST_MAGIC 0x4C544C53u
+static uint32_t slot_last(void)
+{
+    uint32_t w[2];
+    return !blob_load(SLOT_LAST_BLOB, w, sizeof w) && w[0] == SLOT_LAST_MAGIC && slot_there(w[1]) ? w[1] : 0u;
+}
+static void slot_remember(uint32_t n)
+{
+    uint32_t w[2] = {SLOT_LAST_MAGIC, n};
+    if (slot_last() != n) blob_save(SLOT_LAST_BLOB, w, sizeof w);
+}
+#if SLOT_N == 0
+static void slot_boot(void)                     /* fm1_cstart, the flash known, nothing else begun: not handed over, not tried already */
+{
+    uint32_t n;
+    if (!fm1_slot_boot_free() || !(n = slot_last())) return;
+    fm1_slot_boot_mark();
+    bootguard_clear(&bootguard);
+    fm1_guard_unlock_top();
+    fm1_guard_pc_open(FM1_SLOT_ENTRY(0) + 0x8DFBCu);
+    fm1_slot_jump(n);
+}
+#endif
 static void slot_goto(uint32_t n)               /* firmware n in the flash wakes: no reset, and the audio out is left running */
 {
     uint32_t i;
     if (!slot_there(n)) n = 0;
+    slot_remember(n);
     fm1_irq_off();                              /* (the way out is closed by now: drone.c fades it first) */
     for (i = 0; i < 2u * HALF_WORDS; i++) abuf[i] = 0;   /* nothing renders any more: what goes round is silence */
     bootguard_clear(&bootguard);                /* (asked for: not a start that failed) */
@@ -518,6 +545,9 @@ void fm1_cstart(void)
     flash_ok = FL_JEDEC_OK(FL_FAR(fl_jedec_ram)());
 #endif
     ota_boot_cleanup();
+#if defined SLOT_N && SLOT_N == 0
+    slot_boot();                                /* the firmware that ran last, if it was not this one */
+#endif
     lcd_init();
     lcd_fill(0, 0, 240, 240, C_BLACK);
     fm1_input_init();

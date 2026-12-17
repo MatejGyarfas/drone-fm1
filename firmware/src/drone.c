@@ -2867,7 +2867,7 @@ static void app_main(void)
             if (b & (1u << BTN_HOME)) home_arm = 2;
             else if (home_arm == 2u) { if (rel & (1u << BTN_HOME)) home_arm = 3; }
             else if (home_arm == 1u && fm1_ms - splash_t0 > 400u) home_arm = 3;
-            else if (home_arm == 0u) home_arm = 1;
+            else if (home_arm == 0u) { home_arm = 1; slot_remember(SLOT_N); }   /* (woken by another: this one is the last now) */
             b &= ~(1u << BTN_HOME); rel &= ~(1u << BTN_HOME);
         }
 #endif

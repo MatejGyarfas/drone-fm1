@@ -26,6 +26,16 @@ static __attribute__((unused)) uint32_t fm1_slot_take(void)            /* the sl
 /* A warm hand-over: the firmware before left the audio out running (codec, clocks, DMA: nothing of it is touched, so
  * nothing is heard) from a buffer at this address. The next one joins it if its own buffer is at the same place. */
 #define FM1_SLOT_WARM (*(volatile uint32_t *)0x01C7FD44u)
+/* Slot 0 looked up which firmware ran last and woke it (platform.c slot_boot): set before that jump, so a reset that
+ * comes back to slot 0 (a crash there, the watchdog) stays in slot 0 instead of trying again. A power-on clears it. */
+#define FM1_SLOT_TRY (*(volatile uint32_t *)0x01C7FD48u)
+static __attribute__((unused)) int fm1_slot_boot_free(void)   /* 1: slot 0 may wake the firmware that ran last (asked once a start) */
+{
+    uint32_t tried = FM1_SLOT_TRY == FM1_SLOT_MAGIC;
+    FM1_SLOT_TRY = 0;
+    return !tried && !*(volatile uint32_t *)0x01C7FD44u;   /* (not handed over warm: FM1_SLOT_WARM, read later) */
+}
+static __attribute__((unused)) void fm1_slot_boot_mark(void) { FM1_SLOT_TRY = FM1_SLOT_MAGIC; }
 /* So every firmware in the flash keeps its audio buffer here: 4 KiB of NOINIT that none of them links anything into
  * (two halves of 256 frames, stereo, 32 bit: the same DMA length in each, or the hand-over is not a warm one). */
 #define FM1_SLOT_ABUF 0x01C7E000u
