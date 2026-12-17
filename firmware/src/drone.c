@@ -2676,8 +2676,29 @@ static int32_t splash_ease(uint32_t t, uint32_t t0, uint32_t t1)   /* 0 .. 256 b
 }
 #ifdef SLOT_N
 static uint32_t home_arm;                       /* HOME was seen up since this firmware woke */
-static uint32_t home_go;                        /* the next firmware was asked for: the way out closes first */
+static uint32_t home_go;                        /* another firmware was asked for (1 + its slot): the way out closes first */
 #define SLOT_DUCK home_go
+/* The list of the firmwares in the flash: HOME held half a second shows it, PRESETS moves through it while HOME stays
+ * down, letting HOME go wakes the one chosen (the one that runs: nothing happens). The sound goes on meanwhile. */
+static uint32_t pick, pick_sel, pick_drawn, pick_close;
+static const char *const SLOT_NAME[SLOT_COUNT] = {SLOT_NAMES};
+static void pick_draw(void)
+{
+    uint32_t i;
+    if (pick_drawn == ~0u) {
+        lcd_fill(0, 0, 240, 240, C_BLACK);
+        draw_text_box(0, 14, 240, &FONT_S, "SYNTH", C_ACC, 1);
+        draw_text_box(0, 214, 240, &FONT_S, "TURN PRESETS   LET GO", C_OFF, 1);
+    }
+    for (i = 0; i < SLOT_COUNT; i++) {
+        uint32_t y = 50u + i * 38u, on = i == pick_sel;
+        lcd_fill(0, y, 240, 36, C_BLACK);
+        if (on) lcd_fill(14, y + 3u, 5, 26, C_ACC);
+        draw_text_box(30, y, 140, &FONT_M, slot_there(i) ? SLOT_NAME[i] : "-", on ? C_TXT : C_OFF, 0);
+        if (i == SLOT_N) draw_text_box(170, y + 8u, 56, &FONT_S, "NOW", C_OFF, 2);
+    }
+    pick_drawn = pick_sel;
+}
 #else
 #define SLOT_DUCK 0u
 #endif
@@ -2922,11 +2943,22 @@ static void app_main(void)
         {
             static uint32_t home_t, home_on;
             if (b & (1u << BTN_HOME)) { home_t = fm1_ms; home_on = 1; }
-            if (rel & (1u << BTN_HOME)) home_on = 0;
-            if (home_on && fm1_ms - home_t > 1500u && !home_go) { home_go = 1; home_t = fm1_ms; }   /* (however long it is held after that: once) */
-            if (home_go) {                      /* the way out closes (35 ms), a few blocks of nothing, then the next wakes */
+            if (home_on && !pick && !home_go && fm1_ms - home_t > 500u) { pick = 1; pick_sel = SLOT_N; pick_drawn = ~0u; }
+            if (pick) {                         /* PRESETS is the list's while it shows (over those that are not there) */
+                int32_t pe = link_enc_take(ENC_PRESETS);
+                for (; pe > 0; pe--) do pick_sel = (pick_sel + 1u) % SLOT_COUNT; while (!slot_there(pick_sel));
+                for (; pe < 0; pe++) do pick_sel = (pick_sel + SLOT_COUNT - 1u) % SLOT_COUNT; while (!slot_there(pick_sel));
+            }
+            if (rel & (1u << BTN_HOME)) {
+                home_on = 0;
+                if (pick) {
+                    pick = 0;
+                    if (pick_sel != SLOT_N) { home_go = 1u + pick_sel; home_t = fm1_ms; } else pick_close = 1;
+                }
+            }
+            if (home_go) {                      /* the way out closes (35 ms), a few blocks of nothing, then the other wakes */
                 sv_duck = 1;
-                if (sv_shut > 6u || fm1_ms - home_t > 400u) slot_next();
+                if (sv_shut > 6u || fm1_ms - home_t > 400u) slot_goto(home_go - 1u);
             }
         }
 #endif
@@ -3114,6 +3146,14 @@ static void app_main(void)
 #endif
 
         idle_ok = 1;                            /* the drawing below may read MIDI meanwhile (LCD_IDLE) */
+#ifdef SLOT_N
+        if (pick || home_go) { if (pick_drawn != pick_sel) pick_draw(); idle_ok = 0; continue; }   /* the list: nothing else is drawn under it */
+        if (pick_close) {
+            pick_close = 0; splash = 0;
+            lcd_fill(0, 0, 240, 240, C_BLACK); draw_head();
+            lit_drawn = fx_drawn = status_drawn = midi_drawn = page_drawn = tune_drawn = ~0u;
+        }
+#endif
         if (splash) {                           /* the start-up screen: nothing else is drawn till it is over */
             if (fm1_ms - splash_t0 < SPLASH_MS && !down && !b && !dirty) { splash_draw(fm1_ms - splash_t0); idle_ok = 0; continue; }
             splash = 0;

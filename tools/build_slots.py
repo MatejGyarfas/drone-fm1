@@ -15,8 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build  # noqa: E402
 import fm1pkg_make  # noqa: E402
 
-STEP = 0x40000                      # fm1_slot.h FM1_SLOT_STEP
-COUNT = 2
+STEP = 0x20000                      # a slot: 128 KiB here (fm1_slot.h FM1_SLOT_STEP)
+COUNT = 3
+NAMES = ["DR`NE A", "DR`NE B", "DR`NE C"]    # the list HOME shows (` is the circled O)
 
 
 def main():
@@ -28,8 +29,9 @@ def main():
         build.OUT = build.SRC / "build" / "slots" / f"s{n}"
         build.OUT.mkdir(parents=True, exist_ok=True)
         xip = build.APP_XIP + n * STEP
-        img, syms, dis, rt = build.build_app(xip=xip, slot=room, ver="1.1 " + "AB"[n],
-                                             defs=[f"-DSLOT_N={n}", f"-DSLOT_COUNT={COUNT}"])
+        img, syms, dis, rt = build.build_app(xip=xip, slot=room, ver="1.1 " + "ABCD"[n],
+                                             defs=[f"-DSLOT_N={n}", f"-DSLOT_COUNT={COUNT}", f"-DFM1_SLOT_STEP={STEP:#x}u",
+                                                   "-DSLOT_NAMES=" + ",".join(f'"{x}"' for x in NAMES)])
         errors, notes = build.check(img, syms, dis, rt, xip=xip, slot=room)
         for x in notes:
             print(f"  ok    slot {n}:", x)

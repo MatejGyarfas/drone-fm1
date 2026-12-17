@@ -10,7 +10,9 @@
 
 #define FM1_SLOT_WORD (*(volatile uint32_t *)0x01C7FD40u)   /* the last words of NOINIT, below the protected top */
 #define FM1_SLOT_MAGIC 0x534C5400u              /* "SLT" and the slot's number */
-#define FM1_SLOT_STEP 0x40000u                  /* a slot: 256 KiB of the app area */
+#ifndef FM1_SLOT_STEP
+#define FM1_SLOT_STEP 0x40000u                  /* a slot: 256 KiB of the app area (tools/build_slots.py says) */
+#endif
 #define FM1_SLOT_ENTRY(n) (0x02000120u + (uint32_t)(n) * FM1_SLOT_STEP)
 #define FM1_SLOT_STUB 0x00808104u               /* what every firmware begins with: goto +4; rts */
 

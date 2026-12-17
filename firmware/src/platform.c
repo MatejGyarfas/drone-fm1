@@ -442,10 +442,11 @@ static void platform_poll(void)
 }
 
 #ifdef SLOT_N
-static void slot_next(void)                     /* the next firmware in the flash wakes: no reset, and the audio out is left running */
+static int slot_there(uint32_t n) { return n < SLOT_COUNT && (n == 0u || fm1_slot_present(n)); }
+static void slot_goto(uint32_t n)               /* firmware n in the flash wakes: no reset, and the audio out is left running */
 {
-    uint32_t i, n = (SLOT_N + 1u) % SLOT_COUNT;
-    if (n && !fm1_slot_present(n)) n = 0;
+    uint32_t i;
+    if (!slot_there(n)) n = 0;
     fm1_irq_off();                              /* (the way out is closed by now: drone.c fades it first) */
     for (i = 0; i < 2u * HALF_WORDS; i++) abuf[i] = 0;   /* nothing renders any more: what goes round is silence */
     bootguard_clear(&bootguard);                /* (asked for: not a start that failed) */
