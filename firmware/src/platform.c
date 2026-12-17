@@ -377,7 +377,12 @@ void fm1_timer5_irq(void)
 extern void isr_timer5(void);
 
 /* ---- the sound: ALNK0 I2S, two halves; the app renders, the MASTER knob scales, Q15 -> 24 bit (-6 dBFS ceiling) */
+#ifdef SLOT_N                                   /* more than one firmware in the flash: the buffer where each of them has it */
+#define abuf ((int32_t *)FM1_SLOT_ABUF)
+_Static_assert(HALF_FRAMES == FM1_SLOT_HALF_FRAMES, "slots: the audio half is 256 frames in every firmware");
+#else
 static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
+#endif
 static volatile int32_t master_q12 = 2048;
 static void app_audio(int32_t *out, uint32_t n);
 static void app_main(void);
@@ -525,7 +530,13 @@ void fm1_cstart(void)
     if (fm1_slot_warm_take() == (uint32_t)(uintptr_t)abuf) fm1_audio_rejoin(isr_alnk0, 3);
     else
 #endif
-    fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);   /* (abuf is zero: .bss) */
+    {
+#ifdef SLOT_N
+        uint32_t i;
+        for (i = 0; i < 2u * HALF_WORDS; i++) abuf[i] = 0;   /* (not in .bss here) */
+#endif
+        fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);   /* (abuf is zero: .bss) */
+    }
     usb_start();
 #if FELUCCA_UART
     uart_midi_init();                           /* before TIMER5: PORTH read-modify-write */
