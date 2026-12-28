@@ -3000,7 +3000,11 @@ static void app_main(void)
             if (page == 4u) {                   /* TUNE: the voice touched last, by semitones and by eighths of one */
                 if ((e = link_enc_take(ENC_KNOB1)) != 0) { c = (int32_t)set.etune[g_esel & 7u] + e * 8; set.etune[g_esel & 7u] = (uint8_t)(c < 0 ? 0 : c > 255 ? 255 : c); chg = 1; g_touch = 128u; }
                 if ((e = link_enc_take(ENC_KNOB2)) != 0) { c = (int32_t)set.etune[g_esel & 7u] + e; set.etune[g_esel & 7u] = (uint8_t)(c < 0 ? 0 : c > 255 ? 255 : c); chg = 1; g_touch = 129u; }
-                link_enc_take(ENC_KNOB3); link_enc_take(ENC_KNOB4);
+                link_enc_take(ENC_KNOB3);
+                if ((e = link_enc_take(ENC_KNOB4)) != 0) {   /* KNOB 4: which voice, 1 .. 8 (a white key picks it too); nothing to save */
+                    c = (int32_t)(g_esel & 7u) + e; c = c < 0 ? 0 : c > 7 ? 7 : c;
+                    if ((uint8_t)c != g_esel) { g_esel = (uint8_t)c; status_drawn = ~0u; }   /* (the bars are drawn again below: tune_drawn) */
+                }
                 if (chg) draw_params();
             } else if (page == 5u) {
                 TURN(ENC_KNOB1, set.fsync, NAMT)

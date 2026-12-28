@@ -1,0 +1,18 @@
+# (it wakes with HOLD on: ARP first, so the keys play only while down, as this script expects)
+100 btn 10
+# engine E, the TUNE page: KNOB 4 picks the voice (1 .. 8, it stops at the ends), KNOB 1 tunes the one picked
+100 enc 6 4
+300 btn 5
+500 shot
+600 enc 5 3
+800 shot
+900 enc 2 2
+1100 shot
+1200 enc 5 9
+1400 shot
+1500 enc 5 -20
+1700 shot
+1800 keys 0x04
+2000 shot
+2100 keys 0
+2500 end

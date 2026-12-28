@@ -2,6 +2,7 @@
 
 ## Not yet released
 
+- LŸR, the TUNE page: KNOB 4 picks the voice to tune, 1 .. 8. A white key still picks it too.
 - LAYERS plays more notes at once: three of them came late on the FM-1. Its silent strings are no longer worked out,
   from the third note the bed's doubled oscillators go, and from the fourth each note keeps its strings and air on one
   side (the notes by turns left and right).

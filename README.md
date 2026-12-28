@@ -150,7 +150,8 @@ like. The voices push each other's pitch in pairs, then run through two delays t
 | DRIVE (ALGORITHM) | The delay's output into a clipper |
 | MIX, RATE, DEPTH, DIST (ENV) | The delay's level; how fast and how far two slow oscillators swing its time; how much of the clipped sound |
 
-**TUNE (LFO):** press a white key, then KNOB 1 tunes its voice in semitones and KNOB 2 finely. Eight tunings are kept:
+**TUNE (LFO):** KNOB 4 picks a voice, 1 .. 8 (pressing its white key picks it too), then KNOB 1 tunes it in semitones
+and KNOB 2 finely. Eight tunings are kept:
 tap **SAVE** for the next one; **SAVE and a white key** puts the tuning into that memory. The octave buttons move all eight.
 
 ### F · NTRⓄN
