@@ -171,7 +171,7 @@ def build_app(xip=None, defs=(), ver=None, slot=None):
     xip = xip or APP_XIP
     slot = slot or APP_SLOT
     flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ifirmware/gen", f'-DFELUCCA_ID="{PRODUCT}"',
-             f'-DAPP_VER="{ver or VERSION or "1.1"}"', *defs]
+             f'-DAPP_VER="{ver or VERSION or "1.2"}"', *defs]
     if BOARD == "smk37":
         if not re.fullmatch(r"[A-Z0-9]{1,7}", DATA_FAMILY):
             raise SystemExit("DATA_FAMILY: 1..7 of A-Z 0-9")

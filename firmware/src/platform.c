@@ -107,7 +107,7 @@ static void fm1_led_backlight(uint32_t ns)
 #endif
 #endif
 #ifndef APP_VER
-#define APP_VER "1.1"
+#define APP_VER "1.2"
 #endif
 
 bootguard_t bootguard __attribute__((section(".noinit")));
