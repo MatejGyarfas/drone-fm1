@@ -33,7 +33,7 @@ def main():
             build.OUT = build.SRC / "build" / "slots" / f"s{n}"
             build.OUT.mkdir(parents=True, exist_ok=True)
             xip = build.APP_XIP + off
-            img, syms, dis, rt = build.build_app(xip=xip, slot=room, ver="1.1",
+            img, syms, dis, rt = build.build_app(xip=xip, slot=room,
                                                  defs=[f"-DSLOT_N={n}", f"-DSLOT_COUNT={len(SLOTS)}",
                                                        "-DFM1_SLOT_OFFS=" + ",".join(f"{o:#x}u" for o in offs),
                                                        "-DSLOT_NAMES=" + ",".join(f'"{x}"' for x in names)])
